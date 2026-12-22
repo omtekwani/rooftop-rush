@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import './style.css';
 import { LEVELS, DEMO } from './levels.js';
 import { getOrder, getReview } from './ai.js';
@@ -23,6 +24,45 @@ const SLIDE_TIME = 0.75;
 const ROOF_W = 10;
 const CITY_SPAN = 360;
 const CITY_COUNT = 64;
+const COIN_POOL = 180;
+
+function mergeParts(specs) {
+  const mat4 = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const pos = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const list = specs.map(({ geo, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1] }) => {
+    const g = geo.clone();
+    pos.set(p[0], p[1], p[2]);
+    euler.set(r[0], r[1], r[2]);
+    quat.setFromEuler(euler);
+    scale.set(s[0], s[1], s[2]);
+    mat4.compose(pos, quat, scale);
+    g.applyMatrix4(mat4);
+    return g;
+  });
+  const merged = mergeGeometries(list, false);
+  for (const g of list) g.dispose();
+  if (!merged) throw new Error('Failed to merge geometries');
+  return merged;
+}
+
+function freezeStatic(obj) {
+  obj.traverse((o) => {
+    o.updateMatrix();
+    o.matrixAutoUpdate = false;
+  });
+}
+
+function compactInPlace(arr, keepFn) {
+  let w = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const item = arr[i];
+    if (keepFn(item)) arr[w++] = item;
+  }
+  arr.length = w;
+}
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const randInt = (a, b) => Math.floor(rand(a, b + 1));
@@ -143,7 +183,10 @@ function lerpKey(p, field, out) {
 }
 
 const buildingMats = [];
+let lastTodP = -1;
 function applyTimeOfDay(p) {
+  if (Math.abs(p - lastTodP) <= 0.002) return;
+  lastTodP = p;
   lerpKey(p, 't', skyU.top.value);
   lerpKey(p, 'm', skyU.mid.value);
   lerpKey(p, 'b', skyU.bottom.value);
@@ -188,24 +231,47 @@ const mats = {
 };
 const acBodyMats = [mats.ac, mats.ac, mats.ac, mats.ac, mats.acFront, mats.ac];
 
+const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+const poleGeo = new THREE.CylinderGeometry(0.06, 0.06, 3.1, 8);
+const chevGeo = new THREE.BoxGeometry(0.18, 0.03, 1.3);
+
 const geos = {
-  unit: new THREE.BoxGeometry(1, 1, 1),
+  unit: unitBoxGeo,
   acBody: new THREE.BoxGeometry(1.7, 1.0, 1.1),
   hazardStrip: new THREE.BoxGeometry(1.72, 0.08, 1.12),
-  pole: new THREE.CylinderGeometry(0.06, 0.06, 3.1, 8),
   board: new THREE.BoxGeometry(2.3, 1.15, 0.14),
   tank: new THREE.CylinderGeometry(1.0, 1.0, 2.3, 16),
   tankBand: new THREE.CylinderGeometry(1.02, 1.02, 0.18, 16),
-  tankLeg: new THREE.BoxGeometry(0.14, 1.2, 0.14),
   coin: new THREE.CylinderGeometry(0.32, 0.32, 0.08, 16).rotateX(Math.PI / 2),
   boost: new THREE.OctahedronGeometry(0.42),
   boostRing: new THREE.TorusGeometry(0.62, 0.05, 8, 24),
   vent: new THREE.BoxGeometry(0.6, 0.5, 0.6),
   sign: new THREE.PlaneGeometry(1, 1),
-  chevron: new THREE.BoxGeometry(0.18, 0.03, 1.3),
   cable: new THREE.CylinderGeometry(0.05, 0.05, 1, 6),
   finishBanner: new THREE.PlaneGeometry(9.2, 1.7),
+  // Merged static multi-part geometries (drastically cuts draw calls)
+  tankLegs: mergeParts([
+    [-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6],
+  ].map(([lx, lz]) => ({ geo: unitBoxGeo, p: [lx, 0.6, lz], s: [0.14, 1.2, 0.14] }))),
+  signPoles: mergeParts([
+    { geo: poleGeo, p: [-1.1, 1.55, 0] },
+    { geo: poleGeo, p: [1.1, 1.55, 0] },
+  ]),
+  finishPosts: mergeParts([
+    { geo: unitBoxGeo, p: [-4.6, 2.7, 0], s: [0.3, 5.4, 0.3] },
+    { geo: unitBoxGeo, p: [4.6, 2.7, 0], s: [0.3, 5.4, 0.3] },
+  ]),
+  zipGantry: mergeParts([
+    { geo: unitBoxGeo, p: [-4.7, 2.1, 0], s: [0.2, 4.2, 0.2] },
+    { geo: unitBoxGeo, p: [4.7, 2.1, 0], s: [0.2, 4.2, 0.2] },
+    { geo: unitBoxGeo, p: [0, 4.1, 0], s: [9.6, 0.2, 0.2] },
+  ]),
+  zipChevrons: mergeParts([0, 1, 2].flatMap((i) => [-1, 1].map((s) => ({
+    geo: chevGeo, p: [s * 0.35, 0.02, 3 + i * 2.2], r: [0, s * 0.6, 0],
+  })))),
 };
+poleGeo.dispose();
+chevGeo.dispose();
 
 // Pre-allocated shared rooftop building geometries (eliminates mid-run BoxGeometry allocs/disposals).
 const ROOF_BLD_H = 90;
@@ -241,45 +307,103 @@ const finishMat = new THREE.MeshBasicMaterial({
   map: makeBannerTexture('配達  DELIVERY', '#ffe14d', 1024, 192, 110), toneMapped: false, side: THREE.DoubleSide,
 });
 
-// ---------------------------------------------------------------- background city (pooled)
+// ---------------------------------------------------------------- instanced city & coin pools
+const dummy = new THREE.Object3D();
+const cityInsts = [];
+const cityDirty = [];
 const city = [];
+
+// 1 InstancedMesh for all coins (40-80 draw calls -> 1 draw call)
+const coinInst = new THREE.InstancedMesh(geos.coin, mats.coin, COIN_POOL);
+coinInst.frustumCulled = false;
+coinInst.matrixAutoUpdate = false;
+const coinFreeSlots = [];
+const zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+for (let i = COIN_POOL - 1; i >= 0; i--) {
+  coinFreeSlots.push(i);
+  coinInst.setMatrixAt(i, zeroMatrix);
+}
+coinInst.instanceMatrix.needsUpdate = true;
+scene.add(coinInst);
+let coinRotY = 0;
+
 function placeCityBuilding(b, dPos) {
   const near = Math.random() < 0.55;
   const x = b.side * (near ? rand(8.5 + b.w / 2, 22) : rand(26, 95));
   const top = near ? rand(-14, 6) : rand(-6, 42);
   b.d = dPos;
-  b.mesh.position.set(x, top - b.h / 2, -dPos);
+  const by = top - b.h / 2;
+  const bz = -dPos;
+  dummy.position.set(x, by, bz);
+  dummy.rotation.set(0, 0, 0);
+  dummy.scale.set(1, 1, 1);
+  dummy.updateMatrix();
+  cityInsts[b.groupIdx].setMatrixAt(b.slot, dummy.matrix);
+  cityDirty[b.groupIdx] = true;
+
   if (near && Math.random() < 0.55) {
     const m = pick(signMats);
     b.sign.material = m;
     const w = 1.6;
     b.sign.scale.set(w, w / m.userData.aspect, 1);
-    b.sign.position.set(-b.side * (b.w / 2 + 0.6), b.h / 2 - rand(3, 9), rand(-b.dep / 3, b.dep / 3));
-    b.sign.rotation.y = b.side < 0 ? Math.PI / 4 : -Math.PI / 4;
+    b.sign.position.set(
+      x - b.side * (b.w / 2 + 0.6),
+      by + b.h / 2 - rand(3, 9),
+      bz + rand(-b.dep / 3, b.dep / 3),
+    );
+    b.sign.rotation.set(0, b.side < 0 ? Math.PI / 4 : -Math.PI / 4, 0);
+    b.sign.updateMatrix();
     b.sign.visible = true;
   } else {
     b.sign.visible = false;
   }
 }
-function initCity() {
-  for (let i = 0; i < CITY_COUNT; i++) {
-    const side = i % 2 ? 1 : -1;
-    const preset = cityPresets[i % cityPresets.length];
-    const mesh = new THREE.Mesh(preset.geo, pick(buildingMats));
-    const sign = new THREE.Mesh(geos.sign, signMats[0]);
-    sign.visible = false;
-    mesh.add(sign);
-    const b = { mesh, side, w: preset.w, h: preset.h, dep: preset.dep, d: 0, sign };
-    placeCityBuilding(b, rand(-40, CITY_SPAN - 40));
-    scene.add(mesh);
-    city.push(b);
+
+function flushCityInstances() {
+  for (let i = 0; i < cityInsts.length; i++) {
+    if (cityDirty[i]) {
+      cityInsts[i].instanceMatrix.needsUpdate = true;
+      cityDirty[i] = false;
+    }
   }
 }
+
+function initCity() {
+  const perGroup = Math.ceil(CITY_COUNT / cityPresets.length);
+  for (let k = 0; k < cityPresets.length; k++) {
+    const inst = new THREE.InstancedMesh(cityPresets[k].geo, buildingMats[k % buildingMats.length], perGroup);
+    inst.frustumCulled = false;
+    inst.matrixAutoUpdate = false;
+    for (let s = 0; s < perGroup; s++) inst.setMatrixAt(s, zeroMatrix);
+    scene.add(inst);
+    cityInsts.push(inst);
+    cityDirty.push(true);
+  }
+  const slotCounters = new Array(cityPresets.length).fill(0);
+  for (let i = 0; i < CITY_COUNT; i++) {
+    const side = i % 2 ? 1 : -1;
+    const groupIdx = i % cityPresets.length;
+    const preset = cityPresets[groupIdx];
+    const slot = slotCounters[groupIdx]++;
+    const sign = new THREE.Mesh(geos.sign, signMats[0]);
+    sign.visible = false;
+    sign.matrixAutoUpdate = false;
+    scene.add(sign);
+    const b = { groupIdx, slot, side, w: preset.w, h: preset.h, dep: preset.dep, d: 0, sign };
+    placeCityBuilding(b, rand(-40, CITY_SPAN - 40));
+    city.push(b);
+  }
+  flushCityInstances();
+}
+
 function recycleCity() {
   for (const b of city) if (b.d < state.dist - 40) placeCityBuilding(b, b.d + CITY_SPAN);
+  flushCityInstances();
 }
+
 function resetCity() {
   for (const b of city) placeCityBuilding(b, state.dist + rand(-40, CITY_SPAN - 40));
+  flushCityInstances();
 }
 
 // ---------------------------------------------------------------- player
@@ -343,6 +467,7 @@ function addRoof(d0, len, opts = {}) {
     group.add(v);
     ventCount++;
   }
+  freezeStatic(group);
   scene.add(group);
   segments.push({ type: 'roof', d0, d1, group });
   genD = d1;
@@ -368,28 +493,17 @@ function addZip(d0, len, lane) {
   cable.position.copy(a).add(b).multiplyScalar(0.5);
   cable.quaternion.setFromUnitVectors(upVec, b.clone().sub(a).normalize());
   group.add(cable);
-  // gantries at both ends: posts at the roof edges, crossbar above jump height
-  for (const [dz, yTop] of [[d0 - 1.5, y0], [d1 + 1.5, y1]]) {
-    for (const s of [-1, 1]) {
-      const p = new THREE.Mesh(geos.unit, mats.pole);
-      p.scale.set(0.2, 4.2, 0.2);
-      p.position.set(s * 4.7, 2.1, -dz);
-      group.add(p);
-    }
-    const bar = new THREE.Mesh(geos.unit, mats.pole);
-    bar.scale.set(9.6, 0.2, 0.2);
-    bar.position.set(0, Math.max(4.1, yTop + 0.4), -dz);
-    group.add(bar);
+  // Gantries at both ends (each merged: 6 draw calls -> 2)
+  for (const dz of [d0 - 1.5, d1 + 1.5]) {
+    const gantry = new THREE.Mesh(geos.zipGantry, mats.pole);
+    gantry.position.set(0, 0, -dz);
+    group.add(gantry);
   }
-  // yellow chevrons on the roof showing which lane to take
-  for (let i = 0; i < 3; i++) {
-    for (const s of [-1, 1]) {
-      const c = new THREE.Mesh(geos.chevron, mats.cable);
-      c.position.set(x + s * 0.35, 0.02, -(d0 - 3 - i * 2.2));
-      c.rotation.y = s * 0.6;
-      group.add(c);
-    }
-  }
+  // Yellow chevrons on the roof merged into 1 draw call (6 -> 1)
+  const chevrons = new THREE.Mesh(geos.zipChevrons, mats.cable);
+  chevrons.position.set(x, 0, -d0);
+  group.add(chevrons);
+  freezeStatic(group);
   scene.add(group);
   segments.push({ type: 'zip', d0, d1, lane, x, y0, y1, group });
   genD = d1;
@@ -403,12 +517,7 @@ function cableY(z, d) {
 function addFinish(d) {
   const g = new THREE.Group();
   g.position.z = -d;
-  for (const s of [-1, 1]) {
-    const p = new THREE.Mesh(geos.unit, mats.edgeCyan);
-    p.scale.set(0.3, 5.4, 0.3);
-    p.position.set(s * 4.6, 2.7, 0);
-    g.add(p);
-  }
+  g.add(new THREE.Mesh(geos.finishPosts, mats.edgeCyan));
   const banner = new THREE.Mesh(geos.finishBanner, finishMat);
   banner.position.set(0, 5.2, 0);
   g.add(banner);
@@ -416,6 +525,7 @@ function addFinish(d) {
   pad.scale.set(ROOF_W - 0.5, 0.04, 0.4);
   pad.position.y = 0.02;
   g.add(pad);
+  freezeStatic(g);
   const npc = makeCourier({ jacket: 0x3a7bd5, hair: 0xff7ab8, band: 0xff3d8b }, { isNpc: true });
   npc.group.position.set(0, 0, -9);
   npc.group.rotation.y = Math.PI;
@@ -482,11 +592,7 @@ function addObstacle(d, lane, type) {
     mesh.add(s);
     hit = { y0: 0, y1: 1.0, depth: 1.1, halfW: 0.85 };
   } else if (type === 'high') {
-    for (const sx of [-1.1, 1.1]) {
-      const p = new THREE.Mesh(geos.pole, mats.pole);
-      p.position.set(sx, 1.55, 0);
-      mesh.add(p);
-    }
+    mesh.add(new THREE.Mesh(geos.signPoles, mats.pole));
     const bm = pick(bannerMats);
     const board = new THREE.Mesh(geos.board, [mats.pole, mats.pole, mats.pole, mats.pole, bm, mats.pole]);
     board.position.y = 1.85;
@@ -499,34 +605,46 @@ function addObstacle(d, lane, type) {
     const band = new THREE.Mesh(geos.tankBand, mats.tankBand);
     band.position.y = 2.6;
     mesh.add(band);
-    for (const [lx, lz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) {
-      const l = new THREE.Mesh(geos.tankLeg, mats.pole);
-      l.position.set(lx, 0.6, lz);
-      mesh.add(l);
-    }
+    mesh.add(new THREE.Mesh(geos.tankLegs, mats.pole));
     hit = { y0: 0, y1: 3.6, depth: 2.0, halfW: 1.0 };
   }
   mesh.position.set(x, 0, -d);
+  freezeStatic(mesh);
   scene.add(mesh);
   obstacles.push({ d, x, lane, type, mesh, ...hit });
 }
 
+function releaseCoinSlot(slot) {
+  if (slot < 0) return;
+  coinInst.setMatrixAt(slot, zeroMatrix);
+  coinInst.instanceMatrix.needsUpdate = true;
+  coinFreeSlots.push(slot);
+}
+
 function addPickup(d, lane, y, type) {
-  let mesh;
+  const x = LANES[lane];
   if (type === 'coin') {
-    mesh = new THREE.Mesh(geos.coin, mats.coin);
+    if (!coinFreeSlots.length) return;
+    const slot = coinFreeSlots.pop();
     state.coinsTotal++;
+    dummy.position.set(x, y, -d);
+    dummy.rotation.set(0, coinRotY, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    coinInst.setMatrixAt(slot, dummy.matrix);
+    coinInst.instanceMatrix.needsUpdate = true;
+    pickups.push({ d, x, y, type, slot, mesh: null, taken: false });
   } else {
-    mesh = new THREE.Group();
+    const mesh = new THREE.Group();
     mesh.add(new THREE.Mesh(geos.boost, mats.boost));
     mesh.add(new THREE.Mesh(geos.boostRing, mats.boost));
     const glow = new THREE.Sprite(boostGlowMat);
     glow.scale.set(2.3, 2.3, 1);
     mesh.add(glow);
+    mesh.position.set(x, y, -d);
+    scene.add(mesh);
+    pickups.push({ d, x, y, type, slot: -1, mesh, taken: false });
   }
-  mesh.position.set(LANES[lane], y, -d);
-  scene.add(mesh);
-  pickups.push({ d, x: LANES[lane], y, type, mesh, taken: false });
 }
 
 function ensureGenerated() {
@@ -557,15 +675,29 @@ function disposeSeg(s) {
 
 function cleanup() {
   const cut = state.dist - 25;
-  segments = segments.filter((s) => (s.d1 < cut ? (disposeSeg(s), false) : true));
-  obstacles = obstacles.filter((o) => (o.d < cut ? (scene.remove(o.mesh), false) : true));
-  pickups = pickups.filter((p) => (p.d < cut ? (scene.remove(p.mesh), false) : true));
+  compactInPlace(segments, (s) => (s.d1 < cut ? (disposeSeg(s), false) : true));
+  compactInPlace(obstacles, (o) => (o.d < cut ? (scene.remove(o.mesh), false) : true));
+  compactInPlace(pickups, (p) => {
+    if (p.d >= cut) return true;
+    if (p.type === 'coin') {
+      if (!p.taken) releaseCoinSlot(p.slot);
+    } else if (p.mesh) {
+      scene.remove(p.mesh);
+    }
+    return false;
+  });
 }
 
 function clearWorld() {
   segments.forEach(disposeSeg);
   obstacles.forEach((o) => scene.remove(o.mesh));
-  pickups.forEach((p) => scene.remove(p.mesh));
+  for (const p of pickups) {
+    if (p.type === 'coin') {
+      if (!p.taken) releaseCoinSlot(p.slot);
+    } else if (p.mesh) {
+      scene.remove(p.mesh);
+    }
+  }
   if (finishObj) { disposeSeg(finishObj); finishObj = null; }
   segments = []; obstacles = []; pickups = [];
 }
@@ -588,6 +720,7 @@ function resetRun(level) {
   });
   nextBoostD = 45;
   finishPlaced = false;
+  lastTodP = -1;
   addRoof(-25, 70, { empty: true });
   ensureGenerated();
   resetCity();
@@ -855,10 +988,12 @@ function updateRun(dt) {
     }
   }
 
-  // obstacles
+  // obstacles (sorted by d: break early past lookahead)
   if (!state.falling) {
     const ph = state.slideT > 0 ? 0.85 : 1.75;
-    for (const o of obstacles) {
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      if (o.d > state.dist + 10) break;
       if (Math.abs(o.d - state.dist) > o.depth / 2 + 0.25) continue;
       if (Math.abs(o.x - state.x) > o.halfW + 0.3) continue;
       if (state.y + ph <= o.y0 || state.y >= o.y1) continue;
@@ -866,14 +1001,23 @@ function updateRun(dt) {
     }
   }
 
-  // pickups
+  // pickups (break early past lookahead)
   const cyP = state.y + (state.slideT > 0 ? 0.4 : 0.9);
-  for (const p of pickups) {
+  for (let i = 0; i < pickups.length; i++) {
+    const p = pickups[i];
+    if (p.d > state.dist + 10) break;
     if (p.taken) continue;
     if (Math.abs(p.d - state.dist) > 0.9 || Math.abs(p.x - state.x) > 0.95 || Math.abs(p.y - cyP) > 1.2) continue;
     p.taken = true;
-    scene.remove(p.mesh);
-    if (p.type === 'coin') { state.coins++; sfx.coin(); } else { state.boostT = 3; sfx.boost(); }
+    if (p.type === 'coin') {
+      releaseCoinSlot(p.slot);
+      state.coins++;
+      sfx.coin();
+    } else {
+      scene.remove(p.mesh);
+      state.boostT = 3;
+      sfx.boost();
+    }
   }
 
   // first-level tutorial hints
@@ -1073,10 +1217,24 @@ function updateVisuals(dt) {
 
   if (finishObj) poseCourier(finishObj.npc, state.outcome === 'delivered' ? 'win' : 'wave', state.anim + 1, dt, 0);
 
-  for (const p of pickups) if (!p.taken) {
-    p.mesh.rotation.y += dt * 3;
-    if (p.type === 'boost') p.mesh.position.y = p.y + Math.sin(state.anim * 4 + p.d) * 0.12;
+  coinRotY += dt * 3;
+  let coinsMoved = false;
+  for (let i = 0; i < pickups.length; i++) {
+    const p = pickups[i];
+    if (p.taken) continue;
+    if (p.type === 'coin') {
+      dummy.position.set(p.x, p.y, -p.d);
+      dummy.rotation.set(0, coinRotY, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      coinInst.setMatrixAt(p.slot, dummy.matrix);
+      coinsMoved = true;
+    } else {
+      p.mesh.rotation.y += dt * 3;
+      p.mesh.position.y = p.y + Math.sin(state.anim * 4 + p.d) * 0.12;
+    }
   }
+  if (coinsMoved) coinInst.instanceMatrix.needsUpdate = true;
 
   // time of day
   let p;
@@ -1179,9 +1337,15 @@ syncMute();
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 
-// debug/test hook (used for automated checks; harmless for players)
-window.__rr = { state, act, LEVELS };
+// debug/test hook + live draw-call telemetry (harmless for players)
+window.__rr = {
+  state,
+  act,
+  LEVELS,
+  stats: () => ({ ...renderer.info.render, geometries: renderer.info.memory.geometries }),
+};
 
 initCity();
 resetRun(DEMO);
+renderer.compile(scene, camera);
 requestAnimationFrame(frame);

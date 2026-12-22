@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   makeToonGradient,
   makeJacketTexture,
@@ -6,13 +7,78 @@ import {
   makeFaceTexture,
 } from './textures.js';
 
+function mergeParts(specs) {
+  const mat4 = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const pos = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const list = specs.map(({ geo, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1] }) => {
+    const g = geo.clone();
+    pos.set(p[0], p[1], p[2]);
+    euler.set(r[0], r[1], r[2]);
+    quat.setFromEuler(euler);
+    scale.set(s[0], s[1], s[2]);
+    mat4.compose(pos, quat, scale);
+    g.applyMatrix4(mat4);
+    return g;
+  });
+  const merged = mergeGeometries(list, false);
+  for (const g of list) g.dispose();
+  if (!merged) throw new Error('Failed to merge courier geometries');
+  return merged;
+}
+
 let sharedAssets = null;
 function getShared() {
   if (sharedAssets) return sharedAssets;
+
+  // Merge all 11 spiky anime hair tufts into 1 draw call
+  const spikeBase = new THREE.ConeGeometry(0.078, 0.28, 5);
+  const tufts = [
+    [0.0, 0.22, 0.14, -1.05, 0.0, 0.0, 1.15],
+    [0.13, 0.17, 0.14, -1.18, 0.25, -0.3, 1.0],
+    [-0.13, 0.17, 0.14, -1.18, -0.25, 0.3, 1.0],
+    [0.07, 0.06, 0.23, -1.68, 0.2, -0.15, 0.95],
+    [-0.07, 0.06, 0.23, -1.68, -0.2, 0.15, 0.95],
+    [0.0, 0.29, 0.02, -0.6, 0.0, 0.0, 1.05],
+    [0.21, 0.1, 0.03, -0.85, 0.4, -0.95, 0.85],
+    [-0.21, 0.1, 0.03, -0.85, -0.4, 0.95, 0.85],
+    [0.0, 0.18, -0.18, 1.25, 0.0, 0.0, 0.78],
+    [0.11, 0.15, -0.16, 1.35, -0.2, -0.35, 0.72],
+    [-0.11, 0.15, -0.16, 1.35, 0.2, 0.35, 0.72],
+  ];
+  const hairSpikesGeo = mergeParts(
+    tufts.map(([x, y, z, rx, ry, rz, s]) => ({
+      geo: spikeBase, p: [x, y, z], r: [rx, ry, rz], s: [s, s, s],
+    })),
+  );
+  spikeBase.dispose();
+
+  // Merge 4 backpack shoulder straps into 1 draw call
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+  const strapsGeo = mergeParts([
+    { geo: unitBox, p: [-0.19, 0.65, 0.02], s: [0.07, 0.05, 0.4] },
+    { geo: unitBox, p: [-0.19, 0.43, -0.185], s: [0.07, 0.42, 0.04] },
+    { geo: unitBox, p: [0.19, 0.65, 0.02], s: [0.07, 0.05, 0.4] },
+    { geo: unitBox, p: [0.19, 0.43, -0.185], s: [0.07, 0.42, 0.04] },
+  ]);
+
+  // Merge backpack lid + 2 side pockets into 1 draw call
+  const bagAccentGeo = mergeParts([
+    { geo: unitBox, p: [0, 0.26, 0], s: [0.56, 0.08, 0.32] },
+    { geo: unitBox, p: [-0.28, -0.05, 0], s: [0.06, 0.28, 0.22] },
+    { geo: unitBox, p: [0.28, -0.05, 0], s: [0.06, 0.28, 0.22] },
+  ]);
+  unitBox.dispose();
+
   sharedAssets = {
     gradient: makeToonGradient(),
     faceTex: makeFaceTexture(),
     backpackTex: makeBackpackTexture('#ffd23a'),
+    hairSpikesGeo,
+    strapsGeo,
+    bagAccentGeo,
     jacketTex: new Map(),
   };
   return sharedAssets;
@@ -39,7 +105,7 @@ export function makeCourier(colors = {}, opts = {}) {
     shoes: 0xf4f6fb,
     ...colors,
   };
-  const { gradient, faceTex, backpackTex } = getShared();
+  const { gradient, faceTex, backpackTex, hairSpikesGeo, strapsGeo, bagAccentGeo } = getShared();
   const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradientMap: gradient, ...extra });
 
   const m = {
@@ -125,32 +191,8 @@ export function makeCourier(colors = {}, opts = {}) {
   hairBack.position.set(0, 0.01, 0.02);
   head.add(hairBack);
 
-  // 11 spiky layered anime hair tufts (back, crown, sides, front bangs)
-  const spikeGeo = new THREE.ConeGeometry(0.078, 0.28, 5);
-  const tufts = [
-    // Back crown (iconic silhouette from behind)
-    [0.0, 0.22, 0.14, -1.05, 0.0, 0.0, 1.15],
-    [0.13, 0.17, 0.14, -1.18, 0.25, -0.3, 1.0],
-    [-0.13, 0.17, 0.14, -1.18, -0.25, 0.3, 1.0],
-    [0.07, 0.06, 0.23, -1.68, 0.2, -0.15, 0.95],
-    [-0.07, 0.06, 0.23, -1.68, -0.2, 0.15, 0.95],
-    // High crown sweeps
-    [0.0, 0.29, 0.02, -0.6, 0.0, 0.0, 1.05],
-    // Side tufts
-    [0.21, 0.1, 0.03, -0.85, 0.4, -0.95, 0.85],
-    [-0.21, 0.1, 0.03, -0.85, -0.4, 0.95, 0.85],
-    // Front bangs (for turn/victory views)
-    [0.0, 0.18, -0.18, 1.25, 0.0, 0.0, 0.78],
-    [0.11, 0.15, -0.16, 1.35, -0.2, -0.35, 0.72],
-    [-0.11, 0.15, -0.16, 1.35, 0.2, 0.35, 0.72],
-  ];
-  for (const [x, y, z, rx, ry, rz, s] of tufts) {
-    const tuft = new THREE.Mesh(spikeGeo, m.hair);
-    tuft.position.set(x, y, z);
-    tuft.rotation.set(rx, ry, rz);
-    tuft.scale.set(s, s, s);
-    head.add(tuft);
-  }
+  // 11 spiky layered anime hair tufts merged into a single mesh (1 draw call)
+  head.add(new THREE.Mesh(hairSpikesGeo, m.hair));
 
   // Glowing cyan headband
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.242, 0.242, 0.06, 20, 1, true), m.band);
@@ -194,32 +236,16 @@ export function makeCourier(colors = {}, opts = {}) {
     const pack = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.54, 0.3), bagMats);
     bagGroup.add(pack);
 
-    // Top lid cap
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.32), m.bagLid);
-    lid.position.y = 0.26;
-    bagGroup.add(lid);
-
-    // Side pockets
-    for (const sx of [-1, 1]) {
-      const sidePocket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.22), m.bagLid);
-      sidePocket.position.set(sx * 0.28, -0.05, 0);
-      bagGroup.add(sidePocket);
-    }
+    // Top lid cap + 2 side pockets merged into a single mesh (1 draw call)
+    bagGroup.add(new THREE.Mesh(bagAccentGeo, m.bagLid));
 
     // Small glowing cyan status LED at top right corner
     const led = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), m.band);
     led.position.set(0.2, 0.19, 0.155);
     bagGroup.add(led);
 
-    // Shoulder straps wrapping over the torso shoulders
-    for (const sx of [-0.19, 0.19]) {
-      const strapTop = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.4), m.strap);
-      strapTop.position.set(sx, 0.65, 0.02);
-      body.add(strapTop);
-      const strapFront = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.04), m.strap);
-      strapFront.position.set(sx, 0.43, -0.185);
-      body.add(strapFront);
-    }
+    // 4 shoulder strap pieces merged into a single mesh (1 draw call)
+    body.add(new THREE.Mesh(strapsGeo, m.strap));
   }
 
   // ---------------- articulated arms (shoulder + elbow pivots) ----------------

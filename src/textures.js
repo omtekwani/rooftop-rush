@@ -65,17 +65,36 @@ export function makeSignTexture(word, color) {
   g.fillStyle = '#0f0a1c';
   roundRect(g, 6, 6, c.width - 12, c.height - 12, 14);
   g.fill();
-  g.lineWidth = 6;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  // Fast 3-layer glow stroke (replaces slow CPU shadowBlur Gaussian filter)
   g.strokeStyle = color;
-  g.shadowColor = color;
-  g.shadowBlur = 16;
+  g.globalAlpha = 0.25;
+  g.lineWidth = 18;
   g.stroke();
-  g.fillStyle = '#fff';
-  g.shadowBlur = 20;
+  g.globalAlpha = 0.55;
+  g.lineWidth = 10;
+  g.stroke();
+  g.globalAlpha = 1;
+  g.lineWidth = 5;
+  g.stroke();
+
   g.font = `bold 68px ${JP_FONT}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  chars.forEach((ch, i) => g.fillText(ch, c.width / 2, 18 + cell * i + cell / 2));
+  chars.forEach((ch, i) => {
+    const cy = 18 + cell * i + cell / 2;
+    g.strokeStyle = color;
+    g.globalAlpha = 0.28;
+    g.lineWidth = 14;
+    g.strokeText(ch, c.width / 2, cy);
+    g.globalAlpha = 0.6;
+    g.lineWidth = 6;
+    g.strokeText(ch, c.width / 2, cy);
+    g.globalAlpha = 1;
+    g.fillStyle = '#fff';
+    g.fillText(ch, c.width / 2, cy);
+  });
   const t = canvasTexture(c);
   t.userData.aspect = c.width / c.height;
   return t;
@@ -89,15 +108,31 @@ export function makeBannerTexture(text, color, w = 512, h = 256, size = 120) {
   const g = c.getContext('2d');
   g.fillStyle = '#120a20';
   g.fillRect(0, 0, w, h);
-  g.lineWidth = 12;
+  // Fast 3-layer glow frame + text (zero CPU shadowBlur)
   g.strokeStyle = color;
-  g.shadowColor = color;
-  g.shadowBlur = 24;
+  g.globalAlpha = 0.25;
+  g.lineWidth = 28;
   g.strokeRect(14, 14, w - 28, h - 28);
-  g.fillStyle = '#fff';
+  g.globalAlpha = 0.55;
+  g.lineWidth = 16;
+  g.strokeRect(14, 14, w - 28, h - 28);
+  g.globalAlpha = 1;
+  g.lineWidth = 8;
+  g.strokeRect(14, 14, w - 28, h - 28);
+
   g.font = `bold ${size}px ${JP_FONT}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
+  g.strokeStyle = color;
+  g.lineJoin = 'round';
+  g.globalAlpha = 0.28;
+  g.lineWidth = Math.max(8, size * 0.14);
+  g.strokeText(text, w / 2, h / 2 + 4);
+  g.globalAlpha = 0.6;
+  g.lineWidth = Math.max(4, size * 0.06);
+  g.strokeText(text, w / 2, h / 2 + 4);
+  g.globalAlpha = 1;
+  g.fillStyle = '#fff';
   g.fillText(text, w / 2, h / 2 + 4);
   return canvasTexture(c);
 }
