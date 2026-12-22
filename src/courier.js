@@ -1,0 +1,444 @@
+import * as THREE from 'three';
+import {
+  makeToonGradient,
+  makeJacketTexture,
+  makeBackpackTexture,
+  makeFaceTexture,
+} from './textures.js';
+
+let sharedAssets = null;
+function getShared() {
+  if (sharedAssets) return sharedAssets;
+  sharedAssets = {
+    gradient: makeToonGradient(),
+    faceTex: makeFaceTexture(),
+    backpackTex: makeBackpackTexture('#ffd23a'),
+    jacketTex: new Map(),
+  };
+  return sharedAssets;
+}
+function jacketTextureFor(hexColor) {
+  const shared = getShared();
+  const key = new THREE.Color(hexColor).getStyle();
+  if (!shared.jacketTex.has(key)) {
+    shared.jacketTex.set(key, makeJacketTexture(`#${new THREE.Color(hexColor).getHexString()}`));
+  }
+  return shared.jacketTex.get(key);
+}
+
+// High-detail cel-shaded anime courier matching public/cover.jpg.
+// Faces -Z (the run direction); backpack faces +Z (toward the camera).
+export function makeCourier(colors = {}, opts = {}) {
+  const c = {
+    jacket: 0xff5a36,
+    pants: 0x1c2033,
+    skin: 0xffd9bd,
+    hair: 0x221433,
+    bag: 0xffd23a,
+    band: 0x3ff0ff,
+    shoes: 0xf4f6fb,
+    ...colors,
+  };
+  const { gradient, faceTex, backpackTex } = getShared();
+  const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradientMap: gradient, ...extra });
+
+  const m = {
+    jacket: toon(0xffffff, { map: jacketTextureFor(c.jacket) }),
+    jacketSolid: toon(c.jacket),
+    pants: toon(c.pants),
+    pocket: toon(0x282d46),
+    skin: toon(c.skin),
+    face: toon(0xffffff, { map: faceTex }),
+    hair: toon(c.hair),
+    bag: toon(c.bag),
+    bagBack: toon(0xffffff, { map: backpackTex }),
+    bagLid: toon(0xe6b41c),
+    strap: toon(0x181526),
+    trim: toon(0x161322),
+    white: toon(0xf1f5f9),
+    shoes: toon(c.shoes),
+    shoeUpper: toon(0x232136),
+    band: new THREE.MeshBasicMaterial({ color: c.band, toneMapped: false, side: THREE.DoubleSide }),
+  };
+
+  const group = new THREE.Group();
+  const inner = new THREE.Group();
+  group.add(inner);
+
+  const hipY = 0.86;
+  const body = new THREE.Group();
+  body.position.y = hipY;
+  inner.add(body);
+
+  // ---------------- torso & streetwear jacket ----------------
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.34), m.jacket);
+  torso.position.y = 0.34;
+  body.add(torso);
+
+  // Tapered upper chest / shoulder pad feel
+  const shoulders = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.16, 0.36), m.trim);
+  shoulders.position.y = 0.56;
+  body.add(shoulders);
+
+  // White undershirt hem peeking beneath the jacket
+  const hem = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.08, 0.32), m.white);
+  hem.position.y = 0.05;
+  body.add(hem);
+
+  // Dark waist belt
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.35), m.strap);
+  belt.position.y = -0.02;
+  body.add(belt);
+
+  // High dark collar
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.21, 0.14, 12), m.trim);
+  collar.position.y = 0.67;
+  body.add(collar);
+
+  // Neck
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 0.14, 10), m.skin);
+  neck.position.y = 0.74;
+  body.add(neck);
+
+  // ---------------- head, face, spiky anime hair & headband ----------------
+  const head = new THREE.Group();
+  head.position.y = 0.94;
+  body.add(head);
+
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.225, 20, 16), m.face);
+  // Three.js SphereGeometry puts u=0.5 on +X by default; rotate +PI/2 so face faces -Z.
+  skull.rotation.y = Math.PI / 2;
+  head.add(skull);
+
+  // Hair cap covering upper & back head
+  const hairCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.242, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    m.hair,
+  );
+  hairCap.position.y = 0.03;
+  head.add(hairCap);
+
+  const hairBack = new THREE.Mesh(
+    new THREE.SphereGeometry(0.236, 16, 12, 0, Math.PI, Math.PI * 0.35, Math.PI * 0.48),
+    m.hair,
+  );
+  hairBack.position.set(0, 0.01, 0.02);
+  head.add(hairBack);
+
+  // 11 spiky layered anime hair tufts (back, crown, sides, front bangs)
+  const spikeGeo = new THREE.ConeGeometry(0.078, 0.28, 5);
+  const tufts = [
+    // Back crown (iconic silhouette from behind)
+    [0.0, 0.22, 0.14, -1.05, 0.0, 0.0, 1.15],
+    [0.13, 0.17, 0.14, -1.18, 0.25, -0.3, 1.0],
+    [-0.13, 0.17, 0.14, -1.18, -0.25, 0.3, 1.0],
+    [0.07, 0.06, 0.23, -1.68, 0.2, -0.15, 0.95],
+    [-0.07, 0.06, 0.23, -1.68, -0.2, 0.15, 0.95],
+    // High crown sweeps
+    [0.0, 0.29, 0.02, -0.6, 0.0, 0.0, 1.05],
+    // Side tufts
+    [0.21, 0.1, 0.03, -0.85, 0.4, -0.95, 0.85],
+    [-0.21, 0.1, 0.03, -0.85, -0.4, 0.95, 0.85],
+    // Front bangs (for turn/victory views)
+    [0.0, 0.18, -0.18, 1.25, 0.0, 0.0, 0.78],
+    [0.11, 0.15, -0.16, 1.35, -0.2, -0.35, 0.72],
+    [-0.11, 0.15, -0.16, 1.35, 0.2, 0.35, 0.72],
+  ];
+  for (const [x, y, z, rx, ry, rz, s] of tufts) {
+    const tuft = new THREE.Mesh(spikeGeo, m.hair);
+    tuft.position.set(x, y, z);
+    tuft.rotation.set(rx, ry, rz);
+    tuft.scale.set(s, s, s);
+    head.add(tuft);
+  }
+
+  // Glowing cyan headband
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.242, 0.242, 0.06, 20, 1, true), m.band);
+  band.position.y = 0.06;
+  head.add(band);
+
+  // Knot at back of headband
+  const knot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.06), m.band);
+  knot.position.set(0, 0.05, 0.24);
+  head.add(knot);
+
+  // Two chained ribbon tails (3 segments each) that trail & flutter behind the runner
+  const makeRibbon = (offsetX) => {
+    const segs = [];
+    let parent = head;
+    for (let i = 0; i < 3; i++) {
+      const seg = new THREE.Group();
+      if (i === 0) seg.position.set(offsetX, 0.05, 0.25);
+      else seg.position.set(0, 0, 0.21);
+      const width = 0.062 - i * 0.012;
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(width, 0.018, 0.22), m.band);
+      strip.position.set(0, 0, 0.11);
+      seg.add(strip);
+      parent.add(seg);
+      segs.push(seg);
+      parent = seg;
+    }
+    return segs;
+  };
+  const ribbonL = makeRibbon(-0.04);
+  const ribbonR = makeRibbon(0.04);
+
+  // ---------------- articulated yellow delivery backpack ----------------
+  if (!opts.isNpc) {
+    const bagGroup = new THREE.Group();
+    bagGroup.position.set(0, 0.36, 0.31);
+    body.add(bagGroup);
+
+    // Main hardshell box: high-res textured panel on +Z (facing camera)
+    const bagMats = [m.bag, m.bag, m.bagLid, m.bag, m.bagBack, m.strap];
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.54, 0.3), bagMats);
+    bagGroup.add(pack);
+
+    // Top lid cap
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.32), m.bagLid);
+    lid.position.y = 0.26;
+    bagGroup.add(lid);
+
+    // Side pockets
+    for (const sx of [-1, 1]) {
+      const sidePocket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.22), m.bagLid);
+      sidePocket.position.set(sx * 0.28, -0.05, 0);
+      bagGroup.add(sidePocket);
+    }
+
+    // Small glowing cyan status LED at top right corner
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), m.band);
+    led.position.set(0.2, 0.19, 0.155);
+    bagGroup.add(led);
+
+    // Shoulder straps wrapping over the torso shoulders
+    for (const sx of [-0.19, 0.19]) {
+      const strapTop = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.4), m.strap);
+      strapTop.position.set(sx, 0.65, 0.02);
+      body.add(strapTop);
+      const strapFront = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.04), m.strap);
+      strapFront.position.set(sx, 0.43, -0.185);
+      body.add(strapFront);
+    }
+  }
+
+  // ---------------- articulated arms (shoulder + elbow pivots) ----------------
+  const upperArmGeo = new THREE.CapsuleGeometry(0.075, 0.19, 4, 8);
+  const foreArmGeo = new THREE.CapsuleGeometry(0.062, 0.18, 4, 8);
+  const cuffGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.07, 10);
+  const handGeo = new THREE.SphereGeometry(0.068, 10, 8);
+
+  const makeArm = (x) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(x, 0.56, 0);
+    const upper = new THREE.Mesh(upperArmGeo, m.jacketSolid);
+    upper.position.y = -0.14;
+    shoulder.add(upper);
+
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.27, 0);
+    const lower = new THREE.Mesh(foreArmGeo, m.jacketSolid);
+    lower.position.y = -0.13;
+    elbow.add(lower);
+    const cuff = new THREE.Mesh(cuffGeo, m.trim);
+    cuff.position.y = -0.23;
+    elbow.add(cuff);
+    const hand = new THREE.Mesh(handGeo, m.skin);
+    hand.position.y = -0.29;
+    elbow.add(hand);
+
+    shoulder.add(elbow);
+    body.add(shoulder);
+    return { shoulder, elbow };
+  };
+
+  const aL = makeArm(-0.37);
+  const aR = makeArm(0.37);
+
+  // ---------------- articulated legs (hip + knee pivots) & cyber-sneakers ----------------
+  const thighGeo = new THREE.CapsuleGeometry(0.1, 0.24, 4, 8);
+  const pocketGeo = new THREE.BoxGeometry(0.06, 0.16, 0.14);
+  const shinGeo = new THREE.CapsuleGeometry(0.088, 0.26, 4, 8);
+  const ankleGeo = new THREE.CylinderGeometry(0.095, 0.09, 0.08, 10);
+  const shoeUpperGeo = new THREE.BoxGeometry(0.17, 0.1, 0.28);
+  const shoeSoleGeo = new THREE.BoxGeometry(0.185, 0.045, 0.3);
+  const shoeStripeGeo = new THREE.BoxGeometry(0.19, 0.028, 0.13);
+
+  const makeLeg = (x, side) => {
+    const hip = new THREE.Group();
+    hip.position.set(x, hipY, 0);
+    const thigh = new THREE.Mesh(thighGeo, m.pants);
+    thigh.position.y = -0.2;
+    hip.add(thigh);
+
+    // Cargo pocket on outer thigh
+    const pocket = new THREE.Mesh(pocketGeo, m.pocket);
+    pocket.position.set(side * 0.095, -0.22, 0.01);
+    hip.add(pocket);
+
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.4, 0);
+    const shin = new THREE.Mesh(shinGeo, m.pants);
+    shin.position.y = -0.2;
+    knee.add(shin);
+
+    const cuff = new THREE.Mesh(ankleGeo, m.trim);
+    cuff.position.y = -0.35;
+    knee.add(cuff);
+
+    // Cyber-sneaker: dark upper, crisp white midsole, glowing cyan heel stripe
+    const upper = new THREE.Mesh(shoeUpperGeo, m.shoeUpper);
+    upper.position.set(0, -0.41, -0.04);
+    knee.add(upper);
+
+    const sole = new THREE.Mesh(shoeSoleGeo, m.shoes);
+    sole.position.set(0, -0.465, -0.04);
+    knee.add(sole);
+
+    const heelStripe = new THREE.Mesh(shoeStripeGeo, m.band);
+    heelStripe.position.set(0, -0.44, 0.045);
+    knee.add(heelStripe);
+
+    inner.add(hip);
+    return { hip, knee };
+  };
+
+  const lL = makeLeg(-0.15, -1);
+  const lR = makeLeg(0.15, 1);
+
+  return {
+    group,
+    inner,
+    body,
+    head,
+    armL: aL.shoulder,
+    foreL: aL.elbow,
+    armR: aR.shoulder,
+    foreR: aR.elbow,
+    legL: lL.hip,
+    shinL: lL.knee,
+    legR: lR.hip,
+    shinR: lR.knee,
+    ribbonL,
+    ribbonR,
+  };
+}
+
+// Blend limbs, knees, elbows, torso twist and fluttering headband ribbons toward a pose.
+export function poseCourier(c, pose, t, dt, speed = 12) {
+  let lx = 0, rx = 0, kl = 0, kr = 0;
+  let la = 0, ra = 0, fl = 0, fr = 0;
+  let lean = 0, twist = 0, tilt = 0, bob = 0;
+
+  switch (pose) {
+    case 'run': {
+      const rate = 9.5 + Math.min(6, speed * 0.16);
+      const phase = t * rate;
+      const s = Math.sin(phase);
+      lx = s * 0.92;
+      rx = -s * 0.92;
+      // Bend knees backward naturally on the recovery swing
+      kl = -Math.max(0.12, -Math.cos(phase + 0.4) * 1.15);
+      kr = -Math.max(0.12, Math.cos(phase + 0.4) * 1.15);
+      la = -s * 0.8;
+      ra = s * 0.8;
+      fl = 0.7 + Math.max(0, -s) * 0.45;
+      fr = 0.7 + Math.max(0, s) * 0.45;
+      lean = -0.22;
+      twist = -s * 0.14;
+      bob = Math.abs(Math.cos(phase)) * 0.085;
+      break;
+    }
+    case 'air':
+      lx = 1.05; kl = -0.9;
+      rx = -0.45; kr = -0.75;
+      la = 2.15; fl = 0.55;
+      ra = -0.65; fr = 0.8;
+      lean = -0.14;
+      break;
+    case 'slide':
+      lx = 0.25; kl = -0.2;
+      rx = 0.15; kr = -0.95;
+      la = 0.6; fl = 0.6;
+      ra = 0.35; fr = 0.5;
+      tilt = 1.15;
+      bob = 0.28;
+      break;
+    case 'zip': {
+      const s = Math.sin(t * 5) * 0.18;
+      la = 2.95; fl = 0.25;
+      ra = 2.95; fr = 0.25;
+      lx = 0.35 + s; kl = -0.65;
+      rx = -0.1 - s; kr = -0.5;
+      lean = -0.1;
+      break;
+    }
+    case 'idle':
+      la = 0.08; fl = 0.2;
+      ra = -0.08; fr = 0.2;
+      kl = -0.05; kr = -0.05;
+      bob = Math.sin(t * 2) * 0.015;
+      break;
+    case 'wave':
+      la = 0.1; fl = 0.2;
+      ra = 2.6 + Math.sin(t * 9) * 0.4; fr = 0.45;
+      bob = Math.sin(t * 2) * 0.015;
+      break;
+    case 'win':
+      la = 2.8; fl = 0.2;
+      ra = 2.8; fr = 0.2;
+      kl = -0.25; kr = -0.25;
+      bob = Math.abs(Math.sin(t * 6)) * 0.28;
+      break;
+    case 'crash':
+      la = 1.6; fl = 0.7;
+      ra = 1.2; fr = 0.8;
+      lx = 0.6; kl = -0.7;
+      rx = 0.2; kr = -0.4;
+      tilt = 1.45;
+      bob = 0.15;
+      break;
+    case 'fall':
+      la = 2.75 + Math.sin(t * 20) * 0.3; fl = 0.35;
+      ra = 2.75 - Math.sin(t * 20) * 0.3; fr = 0.35;
+      lx = Math.sin(t * 18) * 0.7; kl = -0.45;
+      rx = -lx; kr = -0.45;
+      break;
+    default:
+      break;
+  }
+
+  const k = pose === 'run' ? 1 : Math.min(1, dt * 14);
+  const lerpX = (obj, v) => { obj.rotation.x += (v - obj.rotation.x) * k; };
+  lerpX(c.legL, lx);
+  lerpX(c.legR, rx);
+  lerpX(c.shinL, kl);
+  lerpX(c.shinR, kr);
+  lerpX(c.armL, la);
+  lerpX(c.armR, ra);
+  lerpX(c.foreL, fl);
+  lerpX(c.foreR, fr);
+  lerpX(c.body, lean);
+  c.body.rotation.y += (twist - c.body.rotation.y) * k;
+  c.inner.rotation.x += (tilt - c.inner.rotation.x) * Math.min(1, dt * 14);
+  c.inner.position.y += (bob - c.inner.position.y) * (pose === 'run' ? 1 : Math.min(1, dt * 14));
+
+  // Animate headband ribbon tails streaming behind based on speed & pose
+  const moving = pose === 'run' || pose === 'air' || pose === 'slide' || pose === 'zip' || pose === 'fall';
+  const spdFactor = moving ? Math.max(0.5, Math.min(1.8, speed / 12)) : 0.2;
+  const freq = moving ? 10 + speed * 0.45 : 3.2;
+  const amp = pose === 'air' ? 0.38 : moving ? 0.24 : 0.1;
+  const basePitch = pose === 'air' ? 0.4 : pose === 'fall' ? 0.85 : moving ? 0.14 : -0.65;
+
+  const animateRibbon = (segs, phaseOffset, yawSign) => {
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      const waveY = Math.sin(t * freq - i * 1.1 + phaseOffset) * amp * (0.7 + i * 0.45);
+      const waveX = Math.cos(t * (freq * 0.85) - i * 0.9 + phaseOffset) * amp * (0.55 + i * 0.35);
+      seg.rotation.x = (i === 0 ? basePitch : 0.04) + waveY / (spdFactor * 0.65 + 0.5);
+      seg.rotation.y = (i === 0 ? yawSign * 0.26 : 0) + waveX;
+    }
+  };
+  animateRibbon(c.ribbonL, 0.0, -1);
+  animateRibbon(c.ribbonR, 1.3, 1);
+}

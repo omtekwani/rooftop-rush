@@ -1,0 +1,88 @@
+// Vercel serverless function: POST /api/customer
+// Uses Gemini to write a funny customer order (before a run) or a review (after).
+// The API key stays on the server. Set GEMINI_API_KEY in Vercel's project
+// settings. Optionally set GEMINI_MODEL (defaults to the latest Flash alias).
+
+const DISTRICTS = ['Shibuya', 'Akihabara', 'Shinjuku', 'Ikebukuro', 'Roppongi'];
+const OUTCOMES = {
+  delivered: 'The courier delivered the package on time.',
+  late: 'The courier did not arrive before dark. The delivery failed.',
+  crashed: 'The courier crashed into a rooftop obstacle. The delivery failed.',
+  fell: 'The courier fell into a gap between buildings. The delivery failed.',
+};
+
+const clean = (s, n) => String(s ?? '').replace(/[^\p{L}\p{N}\s.,'!?()-]/gu, '').trim().slice(0, n);
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return res.status(503).json({ error: 'AI is not configured on this deployment.' });
+
+  let body = req.body;
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch { body = {}; }
+  }
+  body = body || {};
+
+  const district = DISTRICTS.includes(body.district) ? body.district : 'Shibuya';
+  const kind = body.kind === 'review' ? 'review' : 'order';
+  let prompt;
+
+  if (kind === 'order') {
+    prompt = `You write short, funny delivery orders for an anime-style rooftop courier game set in ${district}, Tokyo, at sunset.
+Invent one quirky, family-friendly customer and what they ordered. Vary the style: people, pets, robots, ghosts, chefs, idols, kids.
+Return only JSON with exactly these keys:
+{"customer": "name, at most 4 words", "item": "what is being delivered, at most 8 words", "note": "the customer's dramatic one-sentence request, at most 22 words", "address": "a rooftop location in ${district}, at most 7 words"}`;
+  } else {
+    const outcome = OUTCOMES[body.outcome] ? body.outcome : 'crashed';
+    const stars = Math.max(1, Math.min(5, parseInt(body.stars, 10) || 1));
+    const customer = clean(body.customer, 40) || 'A customer';
+    const item = clean(body.item, 60) || 'a package';
+    const timeLeft = Math.max(0, Math.min(300, parseInt(body.timeLeft, 10) || 0));
+    prompt = `You are ${customer}, a customer in ${district}, Tokyo, who ordered "${item}" from a rooftop courier in an anime-style game.
+${OUTCOMES[outcome]} ${outcome === 'delivered' ? `They arrived with ${timeLeft} seconds of daylight left. Your rating: ${stars} out of 5 stars.` : 'Your rating: 1 out of 5 stars.'}
+Write your review in your own voice: funny, family-friendly, at most 30 words, matching the rating.
+Return only JSON: {"review": "..."}`;
+  }
+
+  const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 1.1, maxOutputTokens: 1024 },
+      }),
+      signal: ctl.signal,
+    });
+    if (!r.ok) {
+      const detail = await r.text();
+      console.error('Gemini error', r.status, detail.slice(0, 300));
+      return res.status(502).json({ error: 'AI request failed.' });
+    }
+    const data = await r.json();
+    const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+    const parsed = JSON.parse(text.replace(/^```(?:json)?|```$/g, '').trim());
+    if (kind === 'order') {
+      return res.status(200).json({
+        customer: clean(parsed.customer, 40),
+        item: clean(parsed.item, 60),
+        note: clean(parsed.note, 180),
+        address: clean(parsed.address, 60),
+      });
+    }
+    return res.status(200).json({ review: clean(parsed.review, 220) });
+  } catch (err) {
+    console.error('Customer API failed', err?.message);
+    return res.status(502).json({ error: 'AI request failed.' });
+  } finally {
+    clearTimeout(timer);
+  }
+}

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#140c26" />
+    <title>Rooftop Rush · Neon Tokyo delivery runner</title>
+    <meta name="description" content="Run across neon Tokyo rooftops and deliver the package before the sun goes down. A browser game with AI-written customers." />
+    <meta property="og:title" content="Rooftop Rush" />
+    <meta property="og:description" content="Deliver the package across neon Tokyo rooftops before the sun goes down." />
+    <meta property="og:image" content="/cover.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <canvas id="game" aria-label="Rooftop Rush game view"></canvas>
+
+    <!-- In-run HUD -->
+    <div id="hud" class="hud" hidden>
+      <div class="hud-top">
+        <div class="hud-level">
+          <span id="hud-district">Shibuya</span>
+          <small id="hud-levelno">Level 1</small>
+        </div>
+        <div class="hud-progress">
+          <div class="bar"><div id="hud-bar-fill" class="bar-fill"></div></div>
+          <div id="hud-dist" class="hud-dist">0 / 600 m</div>
+        </div>
+        <div class="hud-right">
+          <div class="hud-time-wrap">
+            <span class="hud-label">Sunset</span>
+            <span id="hud-time" class="hud-time">50.0</span>
+          </div>
+          <div class="hud-coins"><span class="coin-dot" aria-hidden="true"></span><span id="hud-coins">0</span></div>
+        </div>
+        <button id="btn-pause" class="icon-btn" aria-label="Pause">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1" fill="currentColor"/></svg>
+        </button>
+      </div>
+      <div id="hud-pace" class="hud-pace">On pace</div>
+      <div id="hud-boost" class="hud-boost" hidden>Boost</div>
+      <div id="hud-hint" class="hud-hint" hidden></div>
+      <div id="countdown" class="countdown" hidden>3</div>
+    </div>
+
+    <div id="ui">
+      <!-- Title -->
+      <section id="screen-title" class="screen screen-title" data-active>
+        <div class="title-block">
+          <p class="kicker">屋上ラッシュ</p>
+          <h1 class="logo">Rooftop<span>Rush</span></h1>
+          <p class="tagline">Neon Tokyo is about to go dark. Run the rooftops and get the package to the customer before the sun is gone.</p>
+          <div class="actions">
+            <button class="btn primary" id="btn-play">Play</button>
+            <button class="btn" id="btn-how">How to play</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- How to play -->
+      <section id="screen-how" class="screen">
+        <div class="panel">
+          <h2>How to play</h2>
+          <div class="how-grid">
+            <div class="how-col">
+              <h3>Controls</h3>
+              <dl class="keys">
+                <dt>Switch lane</dt><dd><kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> · swipe left/right</dd>
+                <dt>Jump</dt><dd><kbd>↑</kbd> <kbd>W</kbd> <kbd>Space</kbd> · swipe up or tap</dd>
+                <dt>Slide</dt><dd><kbd>↓</kbd> <kbd>S</kbd> · swipe down</dd>
+                <dt>Pause</dt><dd><kbd>Esc</kbd> <kbd>P</kbd></dd>
+              </dl>
+            </div>
+            <div class="how-col">
+              <h3>On the rooftops</h3>
+              <ul class="legend">
+                <li><i class="sw sw-ac"></i><b>AC units</b> jump over</li>
+                <li><i class="sw sw-sign"></i><b>Neon signs</b> slide under</li>
+                <li><i class="sw sw-tank"></i><b>Water tanks</b> change lane</li>
+                <li><i class="sw sw-gap"></i><b>Gaps</b> jump across</li>
+                <li><i class="sw sw-zip"></i><b>Zip lines</b> be in the cable's lane</li>
+                <li><i class="sw sw-boost"></i><b>Blue orbs</b> speed boost</li>
+              </ul>
+            </div>
+          </div>
+          <p class="note">One hit ends the run. Reach the drop-off before the timer hits zero and the city goes dark.</p>
+          <div class="actions"><button class="btn primary" id="btn-how-back">Got it</button></div>
+        </div>
+      </section>
+
+      <!-- Level select -->
+      <section id="screen-levels" class="screen">
+        <div class="panel wide">
+          <div class="panel-row">
+            <h2>Choose a district</h2>
+            <button class="btn ghost small" id="btn-levels-back">Back</button>
+          </div>
+          <div id="level-grid" class="level-grid"></div>
+        </div>
+      </section>
+
+      <!-- Order card -->
+      <section id="screen-order" class="screen">
+        <div class="panel order">
+          <div class="panel-row">
+            <span class="tag">New delivery</span>
+            <span id="order-source" class="source"></span>
+          </div>
+          <div id="order-loading" class="loading">Dispatcher is finding a customer…</div>
+          <div id="order-body" hidden>
+            <h2 id="order-customer"></h2>
+            <p class="field"><span>Package</span><strong id="order-item"></strong></p>
+            <blockquote id="order-note"></blockquote>
+            <p class="field"><span>Drop-off</span><strong id="order-address"></strong></p>
+            <div class="order-stats">
+              <div><b id="order-dist"></b><span>distance</span></div>
+              <div><b id="order-time"></b><span>until dark</span></div>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="btn primary" id="btn-start" disabled>Start delivery</button>
+            <button class="btn ghost" id="btn-order-back">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause -->
+      <section id="screen-pause" class="screen">
+        <div class="panel narrow">
+          <h2>Paused</h2>
+          <div class="actions column">
+            <button class="btn primary" id="btn-resume">Resume</button>
+            <button class="btn" id="btn-restart">Restart level</button>
+            <button class="btn ghost" id="btn-quit">Quit to districts</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Result -->
+      <section id="screen-result" class="screen">
+        <div class="panel result">
+          <p id="result-kicker" class="tag"></p>
+          <h2 id="result-title"></h2>
+          <div id="result-stars" class="stars" aria-label="Rating"></div>
+          <div class="result-stats">
+            <div><b id="res-dist"></b><span>distance</span></div>
+            <div><b id="res-time"></b><span>time left</span></div>
+            <div><b id="res-coins"></b><span>coins</span></div>
+          </div>
+          <div class="review">
+            <div class="review-head"><span id="review-name"></span><span id="review-source" class="source"></span></div>
+            <p id="review-text" class="loading">Customer is typing…</p>
+          </div>
+          <div class="actions">
+            <button class="btn primary" id="btn-next">Next district</button>
+            <button class="btn" id="btn-retry">Retry</button>
+            <button class="btn ghost" id="btn-res-levels">Districts</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <button id="btn-mute" class="icon-btn mute" aria-label="Mute sound" title="Sound">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path id="mute-waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path id="mute-x" d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="display:none"/></svg>
+    </button>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
