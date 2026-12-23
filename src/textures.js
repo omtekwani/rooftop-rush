@@ -763,6 +763,162 @@ export function makeTileRoofTexture() {
   return t;
 }
 
+// Authentic Parisian Haussmann limestone apartment facade (tall arched French windows, Juliet balconies, warm glow, striped cafe awning).
+export function makeParisFacadeTexture(stoneHex = '#dfd4bf', shutterHex = '#33485c', awningHex = '#9e2629') {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 512;
+  const g = c.getContext('2d');
+
+  // Cream Haussmann dressed limestone
+  g.fillStyle = stoneHex;
+  g.fillRect(0, 0, 256, 512);
+
+  // Subtle horizontal ashlar stone course lines
+  g.strokeStyle = 'rgba(70, 58, 48, 0.14)';
+  g.lineWidth = 1;
+  for (let y = 0; y < 512; y += 16) {
+    g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke();
+  }
+
+  const floors = 8;
+  const fh = 512 / floors;
+  for (let fy = 0; fy < floors; fy++) {
+    const y0 = fy * fh;
+    const isCafe = fy === floors - 1;
+
+    // Classic horizontal carved stone cornice band
+    g.fillStyle = 'rgba(255, 250, 240, 0.55)';
+    g.fillRect(0, y0 + fh - 10, 256, 4);
+    g.fillStyle = 'rgba(65, 55, 48, 0.30)';
+    g.fillRect(0, y0 + fh - 6, 256, 6);
+
+    // Continuous ornate wrought-iron Haussmann balcony on floors 2 & 5
+    if (fy === 2 || fy === 5) {
+      g.fillStyle = '#1e242b';
+      g.fillRect(0, y0 + fh - 22, 256, 3);
+      for (let rx = 4; rx < 256; rx += 8) {
+        g.fillRect(rx, y0 + fh - 22, 2, 12);
+      }
+    }
+
+    // Ground floor striped café awning
+    if (isCafe) {
+      for (let sx = 0; sx < 256; sx += 16) {
+        g.fillStyle = (sx / 16) % 2 === 0 ? awningHex : '#f4eee1';
+        g.fillRect(sx, y0 + 2, 16, 14);
+      }
+      g.fillStyle = 'rgba(0,0,0,0.28)';
+      g.fillRect(0, y0 + 16, 256, 4);
+    }
+
+    // 4 tall French windows across
+    for (let wx = 0; wx < 4; wx++) {
+      const cx = wx * 64 + 32;
+      const ww = 24;
+      const wh = isCafe ? 34 : 38;
+      const wy = y0 + (isCafe ? 22 : 12);
+      const roll = ((fy * 13 + wx * 5) % 10) / 10;
+
+      // Dark shuttered frame recess
+      g.fillStyle = '#1b1d28';
+      g.fillRect(cx - ww / 2, wy, ww, wh);
+
+      // Warm golden Parisian interior glow
+      if (roll < 0.45) {
+        g.fillStyle = isCafe ? '#ffd285' : '#ffbf6e';
+        g.globalAlpha = isCafe ? 0.85 : 0.68;
+        g.fillRect(cx - ww / 2 + 3, wy + 3, ww - 6, wh - 6);
+        g.globalAlpha = 1;
+      } else if (roll < 0.56) {
+        g.fillStyle = '#c8d6f0';
+        g.globalAlpha = 0.28;
+        g.fillRect(cx - ww / 2 + 3, wy + 3, ww - 6, wh - 6);
+        g.globalAlpha = 1;
+      }
+
+      // Mullion crossbars
+      g.strokeStyle = 'rgba(28, 30, 38, 0.72)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(cx, wy); g.lineTo(cx, wy + wh);
+      g.moveTo(cx - ww / 2, wy + wh * 0.45); g.lineTo(cx + ww / 2, wy + wh * 0.45);
+      g.stroke();
+
+      // Painted French shutters
+      if (!isCafe) {
+        g.fillStyle = shutterHex;
+        g.fillRect(cx - ww / 2 - 5, wy, 5, wh);
+        g.fillRect(cx + ww / 2, wy, 5, wh);
+      }
+      // Small wrought-iron Juliet railing
+      if (!isCafe && fy !== 2 && fy !== 5) {
+        g.fillStyle = '#1b2026';
+        g.fillRect(cx - ww / 2 - 2, wy + wh - 11, ww + 4, 2);
+        for (let gx = -10; gx <= 10; gx += 5) {
+          g.fillRect(cx + gx, wy + wh - 11, 1.5, 11);
+        }
+      }
+    }
+  }
+  return canvasTexture(c, true);
+}
+
+// Slate-blue seamed Parisian zinc rooftop deck with warm champagne-gold lane dashes.
+export function makeParisZincRoofTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const g = c.getContext('2d');
+
+  // Cool slate-blue weathered zinc
+  g.fillStyle = '#4c596b';
+  g.fillRect(0, 0, 512, 512);
+
+  // Standing-seam vertical zinc strips
+  const strips = 16;
+  const sw = 512 / strips;
+  for (let i = 0; i < strips; i++) {
+    const shade = ((i * 7) % 5) * 3 - 6;
+    g.fillStyle = `rgb(${76 + shade}, ${89 + shade}, ${107 + shade})`;
+    g.fillRect(i * sw + 1, 0, sw - 2, 512);
+    g.fillStyle = 'rgba(20, 26, 36, 0.45)';
+    g.fillRect(i * sw, 0, 2, 512);
+    g.fillStyle = 'rgba(210, 224, 240, 0.14)';
+    g.fillRect(i * sw + 2, 0, 2, 512);
+  }
+
+  // Horizontal soldered seam lines
+  g.fillStyle = 'rgba(25, 32, 44, 0.35)';
+  for (let y = 0; y < 512; y += 128) g.fillRect(0, y, 512, 3);
+
+  // Warm champagne-gold lane guide dashes
+  g.fillStyle = 'rgba(255, 224, 152, 0.30)';
+  for (const lx of [192, 320]) {
+    for (let y = 18; y < 512; y += 64) g.fillRect(lx - 3, y, 6, 30);
+  }
+
+  const t = canvasTexture(c, true);
+  t.repeat.set(1, 5);
+  return t;
+}
+
+// Classic striped Parisian bistro awning canvas.
+export function makeCafeAwningTexture(stripeHex = '#9e2629') {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext('2d');
+  for (let x = 0; x < 256; x += 32) {
+    g.fillStyle = (x / 32) % 2 === 0 ? stripeHex : '#f5eee0';
+    g.fillRect(x, 0, 32, 128);
+  }
+  g.fillStyle = 'rgba(20, 12, 16, 0.25)';
+  g.fillRect(0, 108, 256, 20);
+  const t = canvasTexture(c, false);
+  return t;
+}
+
 // Box whose side UVs are scaled to real-world size so windows don't stretch.
 export function buildingGeometry(w, h, d) {
   const geo = new THREE.BoxGeometry(w, h, d);

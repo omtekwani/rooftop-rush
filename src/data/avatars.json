@@ -4,16 +4,12 @@
       "id": "ren",
       "name": "Ren",
       "city": "Tokyo",
-      "role": "3D Neon Courier",
-      "rig": "3d",
+      "role": "Neon Courier",
+      "rig": "sprite",
+      "atlas": "/avatars/ren/atlas.webp",
       "unlock": { "type": "free", "cost": 0 },
       "portrait": "/avatars/ren/portrait.webp",
-      "defaultOutfit": "ren-flame",
-      "hairStyle": "spiky",
-      "accessory": "headband",
-      "badgeTop": "配達",
-      "badgeBottom": "RUSH",
-      "palette": { "skin": "#ffd9bd", "hair": "#221433", "band": "#3ff0ff" }
+      "defaultOutfit": "ren-flame"
     },
     {
       "id": "champ",
@@ -44,6 +40,7 @@
       "charId": "ren",
       "name": "Shibuya Flame",
       "unlock": { "type": "free", "cost": 0 },
+      "tint": "#ffffff",
       "palette": { "jacket": "#ff5a36", "pants": "#1c2033", "bag": "#ffd23a", "band": "#3ff0ff", "shoes": "#f4f6fb" }
     },
     {
@@ -51,6 +48,7 @@
       "charId": "ren",
       "name": "Midnight Cyan",
       "unlock": { "type": "coins", "cost": 140 },
+      "tint": "#b8f3ff",
       "palette": { "jacket": "#0ea5e9", "pants": "#0f172a", "bag": "#3ff0ff", "band": "#ff3d8b", "shoes": "#e2e8f0" }
     },
     {
@@ -58,6 +56,7 @@
       "charId": "ren",
       "name": "Mumbai Masala",
       "unlock": { "type": "coins", "cost": 220 },
+      "tint": "#ffe0a8",
       "palette": { "jacket": "#f59e0b", "pants": "#1e293b", "bag": "#dc2626", "band": "#39ff88", "shoes": "#fef3c7" }
     },
     {

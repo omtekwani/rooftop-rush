@@ -22,11 +22,22 @@ const FALLBACK_ORDERS = {
     { customer: 'Watchman Tiwari', item: '2 masala chai & Schezwan vada pav', note: 'Gate duty starts at dark. Bring it piping hot, beta!' },
     { customer: 'Hostel Room 302', item: '12 midnight-exam vada pavs', note: 'Engineering finals tomorrow. Only butter and potato can save us now.' },
   ],
+  paris: [
+    { customer: 'Madame Laurent', item: '6 warm butter croissants', note: 'My guests arrive before the Eiffel lights sparkle. Keep them flaky!' },
+    { customer: 'Chef Henri', item: '2 golden baguettes & salted butter', note: 'Never fold a baguette. Never! I will know immediately.' },
+    { customer: 'Painter Camille', item: 'Box of pastel macarons', note: 'My rooftop studio needs sweetness before the sky turns indigo.' },
+    { customer: 'Monsieur Dupont', item: 'Double espresso & pain au chocolat', note: 'No coffee means no poetry. Run across those zinc roofs!' },
+    { customer: 'Violinist Claire', item: 'Warm Nutella & banana crêpes', note: 'My twilight concert starts in five minutes above Montmartre.' },
+    { customer: 'Bistro Jean-Luc', item: 'Emergency brioche tray', note: 'The dinner rush just wiped out our bread basket. Vite, vite!' },
+    { customer: 'Student Lucas', item: '4 pistachio croissants & hot cocoa', note: 'Architecture deadline tonight. Send butter and courage.' },
+    { customer: 'Boutique Colette', item: 'Signature almond croissant box', note: 'Deliver before twilight for five gleaming stars and a huge smile.' },
+  ],
 };
 
 const PLACES = {
   tokyo: ['rooftop garden', 'helipad', 'water tower deck', 'neon billboard ledge', 'karaoke bar roof', 'sky lounge'],
   mumbai: ['chawl terrace', 'sea-facing parapet', 'Sintex tank deck', 'gully-cricket terrace', 'fairy-light balcony', 'dish-antenna roof'],
+  paris: ['mansard terrace', 'Montmartre balcony', 'bistro rooftop', 'zinc dormer ledge', 'Seine-view attic', 'boulangerie deck'],
 };
 
 const FALLBACK_REVIEWS = {
@@ -49,6 +60,16 @@ const FALLBACK_REVIEWS = {
     late: ['Full dark outside boss! Vada pav went cold, had to drink plain water. 1 star.', 'Sun went down into the Arabian Sea before you arrived!'],
     crashed: ['Arre! Did you crash into a Sintex tank?! My poor vada pav is squashed!', 'Saw you hit a signboard from our terrace! Try again boss.'],
     fell: ['My vada pav fell into the gully! Stray dog Tommy is having a party now.', 'Mind the building gap boss!'],
+  },
+  paris: {
+    delivered: {
+      5: ['Magnifique! Still warm and flaky as twilight hits the Eiffel Tower. Five stars!', 'Faster than the Métro at rush hour! Unbelievable rooftop delivery!'],
+      4: ['Crisp crust, warm butter, lovely timing. Merci beaucoup!', 'Arrived just before the lanterns lit up the street. Bravo!'],
+      3: ['Just before dark! The croissants survived intact—merci!'],
+    },
+    late: ['Sacré bleu! Night fell and the espresso went cold. One star.', 'The Eiffel Tower sparkled before you arrived!'],
+    crashed: ['Oh là là! Did you tumble into a chimney stack?! My macarons!', 'Heard the bistro chairs scatter from my balcony! Give it another try.'],
+    fell: ['My baguette is floating somewhere near the Seine! Mind the rooftop gap.', 'A pigeon just adopted my croissant down in the alley!'],
   },
 };
 

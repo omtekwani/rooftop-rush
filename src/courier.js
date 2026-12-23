@@ -567,13 +567,13 @@ export function poseCourier(c, pose, t, dt, speed = 12, extra = {}) {
         if (Math.abs(laneDelta) > 0.55) {
           slot = laneDelta < 0 ? 8 : 9;
         } else {
-          // Stride-locked, crisp FPS (zero flicker or horizontal snap)
-          const fps = 7.2 + Math.min(3.2, speed * 0.14);
+          // Stride-locked, natural sprint cadence (zero double-speed hand pumping)
+          const fps = 3.8 + Math.min(2.2, speed * 0.08);
           slot = Math.floor(t * fps) % 4;
           tiltZ = 0;
         }
         // Subtle vertical contact bounce synced to stride phase
-        bob = Math.abs(Math.sin(t * 7.2)) * 0.028;
+        bob = Math.abs(Math.sin(t * (3.8 + Math.min(2.2, speed * 0.08)) * Math.PI * 0.5)) * 0.024;
         break;
       }
       case 'air':
@@ -632,7 +632,7 @@ export function poseCourier(c, pose, t, dt, speed = 12, extra = {}) {
 
   switch (pose) {
     case 'run': {
-      const rate = 9.5 + Math.min(6, speed * 0.16);
+      const rate = 6.2 + Math.min(3.2, speed * 0.10);
       const phase = t * rate;
       const s = Math.sin(phase);
       lx = s * 0.92;

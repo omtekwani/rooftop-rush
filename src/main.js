@@ -25,6 +25,12 @@ import {
   dressMumbaiRoof,
   buildMumbaiObstacle,
 } from './worlds/mumbai.js';
+import {
+  preloadParisAssets,
+  createParisMaterials,
+  dressParisRoof,
+  buildParisObstacle,
+} from './worlds/paris.js';
 
 // ---------------------------------------------------------------- constants
 const LANES = [-2.5, 0, 2.5];
@@ -214,6 +220,44 @@ const seaLink = new THREE.Group();
 }
 scene.add(seaLink);
 
+// Paris Landmark: Eiffel Tower golden-amber lattice silhouette on twilight horizon
+const eiffelTower = new THREE.Group();
+{
+  const metalMat = new THREE.MeshBasicMaterial({ color: 0xe6b873, fog: false, toneMapped: false });
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xffe4a0, fog: false, toneMapped: false });
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const specs = [];
+  // 4 sweeping curved legs tapering into the upper spire
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      specs.push(
+        { geo: box, p: [sx * 24, 22, sz * 12], r: [0, 0, sx * 0.36], s: [4.2, 48, 4.2] },
+        { geo: box, p: [sx * 12, 62, sz * 6], r: [0, 0, sx * 0.20], s: [3.2, 42, 3.2] },
+        { geo: box, p: [sx * 4.5, 108, sz * 2.5], r: [0, 0, sx * 0.08], s: [2.2, 54, 2.2] },
+      );
+    }
+  }
+  // 3 observation decks + delicate cross-bracing
+  specs.push(
+    { geo: box, p: [0, 40, 0], s: [36, 4.5, 22] },
+    { geo: box, p: [0, 78, 0], s: [20, 3.8, 12] },
+    { geo: box, p: [0, 134, 0], s: [7, 4.2, 7] },
+    { geo: box, p: [0, 152, 0], s: [2.2, 32, 2.2] },
+    // Lower base arch cross-beams
+    { geo: box, p: [0, 18, 0], s: [32, 2.8, 16] },
+    { geo: box, p: [0, 58, 0], s: [24, 2.0, 12] },
+    { geo: box, p: [0, 106, 0], s: [12, 1.8, 7] },
+  );
+  eiffelTower.add(new THREE.Mesh(mergeParts(specs), metalMat));
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(2.0, 8, 6), glowMat);
+  tip.position.y = 169;
+  eiffelTower.add(tip);
+  eiffelTower.userData.tip = tip;
+  box.dispose();
+  eiffelTower.visible = false;
+}
+scene.add(eiffelTower);
+
 const skyKeysByWorld = {};
 for (const wid of Object.keys(WORLDS)) {
   skyKeysByWorld[wid] = WORLDS[wid].skyKeys.map(([p, t, m, b]) => ({
@@ -254,14 +298,21 @@ function applyTimeOfDay(p) {
 // ---------------------------------------------------------------- materials & shared geometries
 const toonGrad = makeToonGradient();
 const mumbaiMats = createMumbaiMaterials(toonGrad);
+const parisMats = createParisMaterials(toonGrad);
 preloadMumbaiAssets().then(() => {
   if (activeWorldId === 'mumbai' && state.mode === 'menu') {
+    resetRun(DEMO);
+  }
+});
+preloadParisAssets().then(() => {
+  if (activeWorldId === 'paris' && state.mode === 'menu') {
     resetRun(DEMO);
   }
 });
 const roofTexByWorld = {
   tokyo: makeRoofTexture([63, 57, 84], 'rgba(255, 225, 160, 0.14)'),
   mumbai: mumbaiMats.terraceTex,
+  paris: parisMats.zincRoofTex,
 };
 const acTex = makeAcTexture();
 const texLoader = new THREE.TextureLoader();
@@ -275,6 +326,10 @@ const boostGlowByWorld = {
   }),
   mumbai: new THREE.SpriteMaterial({
     map: makeGlowTexture('rgba(57,255,136,0.95)', 'rgba(57,255,136,0)'),
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  }),
+  paris: new THREE.SpriteMaterial({
+    map: makeGlowTexture('rgba(255,210,106,0.95)', 'rgba(255,170,90,0)'),
     blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
   }),
 };
@@ -430,11 +485,14 @@ function applyWorldTheme(worldId) {
   mats.boost.color.setHex(w.boostHex);
   tokyoTower.visible = w.landmark === 'tokyo-tower';
   seaLink.visible = w.landmark === 'sea-link';
-  // Swap distant instanced city buildings between Tokyo glass towers & Mumbai painted plaster chawls!
+  eiffelTower.visible = w.landmark === 'eiffel-tower';
+  // Swap distant instanced city buildings between Tokyo glass towers, Mumbai chawls & Paris Haussmann apartments!
   for (let k = 0; k < cityInsts.length; k++) {
     cityInsts[k].material = wid === 'mumbai'
       ? mumbaiMats.facadeMats[k % mumbaiMats.facadeMats.length]
-      : buildingMats[k % buildingMats.length];
+      : wid === 'paris'
+        ? parisMats.facadeMats[k % parisMats.facadeMats.length]
+        : buildingMats[k % buildingMats.length];
   }
   sfx.setTrack(w.bgm);
   DEMO.world = wid;
@@ -609,7 +667,12 @@ function addRoof(d0, len, opts = {}) {
     if (Math.abs(p.len - len) < Math.abs(preset.len - len)) preset = p;
   }
   const isMumbai = activeWorldId === 'mumbai';
-  const bldMat = isMumbai ? pick(mumbaiMats.facadeMats) : pick(buildingMats);
+  const isParis = activeWorldId === 'paris';
+  const bldMat = isMumbai
+    ? pick(mumbaiMats.facadeMats)
+    : isParis
+      ? pick(parisMats.facadeMats)
+      : pick(buildingMats);
   const bld = new THREE.Mesh(preset.geo, bldMat);
   bld.scale.z = len / preset.len;
   bld.position.y = -0.4 - ROOF_BLD_H / 2;
@@ -622,6 +685,8 @@ function addRoof(d0, len, opts = {}) {
 
   if (isMumbai) {
     dressMumbaiRoof(group, len, ROOF_W, mumbaiMats, rand);
+  } else if (isParis) {
+    dressParisRoof(group, len, ROOF_W, parisMats, rand);
   } else {
     for (const s of [-1, 1]) {
       const e = new THREE.Mesh(geos.unit, mats.edgeCyan);
@@ -708,11 +773,13 @@ function addFinish(d) {
   freezeStatic(g);
   const npcColors = activeWorldId === 'mumbai'
     ? { jacket: '#f59e0b', hair: '#1f1618', skin: '#c98b5b', band: '#ff2e7a' }
-    : { jacket: '#3a7bd5', hair: '#ff7ab8', band: '#ff3d8b' };
+    : activeWorldId === 'paris'
+      ? { jacket: '#9e2629', hair: '#3d2820', skin: '#f2ccb0', band: '#ffd26a' }
+      : { jacket: '#3a7bd5', hair: '#ff7ab8', band: '#ff3d8b' };
   const npc = makeCourier(npcColors, {
     isNpc: true,
-    hairStyle: activeWorldId === 'mumbai' ? 'spiky' : 'bob',
-    accessory: activeWorldId === 'mumbai' ? 'bandana' : 'visor',
+    hairStyle: activeWorldId === 'mumbai' ? 'spiky' : activeWorldId === 'paris' ? 'bun' : 'bob',
+    accessory: activeWorldId === 'mumbai' ? 'bandana' : activeWorldId === 'paris' ? 'beret' : 'visor',
   });
   npc.group.position.set(0, 0, -9);
   npc.group.rotation.y = Math.PI;
@@ -783,7 +850,9 @@ function addObstacle(d, lane, type) {
   const mesh = new THREE.Group();
   let hit = activeWorldId === 'mumbai'
     ? buildMumbaiObstacle(type, mesh, mumbaiMats, pick, worldSignAssets.mumbai.bMats)
-    : null;
+    : activeWorldId === 'paris'
+      ? buildParisObstacle(type, mesh, parisMats, pick, worldSignAssets.paris.bMats)
+      : null;
   if (!hit) {
     if (type === 'low') {
       const b = new THREE.Mesh(geos.acBody, acBodyMats);
@@ -1367,7 +1436,7 @@ function updateHud() {
   }
   setHidden('pu-boost', state.boostT <= 0);
   if (state.boostT > 0) {
-    setText('pu-boost-lbl', activeWorldId === 'mumbai' ? 'Chai Turbo' : 'Boost');
+    setText('pu-boost-lbl', activeWorldId === 'mumbai' ? 'Chai Turbo' : activeWorldId === 'paris' ? 'Croissant Boost' : 'Boost');
     setText('pu-boost-t', `${state.boostT.toFixed(1)}s`);
     $('pu-boost-bar').style.transform = `scaleX(${clamp(state.boostT / 3, 0, 1)})`;
     $('pu-boost').classList.toggle('low', state.boostT < 1.1);
@@ -1514,7 +1583,7 @@ function updateRun(dt) {
       sfx.coin();
     } else {
       scene.remove(p.mesh);
-      if (p.type === 'boost') { state.boostT = 3; sfx.boost(); showPop(activeWorldId === 'mumbai' ? 'CHAI TURBO!' : 'BOOST!'); }
+      if (p.type === 'boost') { state.boostT = 3; sfx.boost(); showPop(activeWorldId === 'mumbai' ? 'CHAI TURBO!' : activeWorldId === 'paris' ? 'CROISSANT BOOST!' : 'BOOST!'); }
       else if (p.type === 'magnet') { state.magnetT = 7; sfx.magnet(); showPop('MAGNET!'); }
       else if (p.type === 'double') { state.doubleT = 8; sfx.doubleCoins(); showPop('2× COINS!'); }
       else if (p.type === 'shield') {
@@ -1728,7 +1797,9 @@ async function showResult() {
 
   const winTitle = wid === 'mumbai'
     ? (L.id === worldLevels.length ? 'Mumbai Vada Pav King!' : 'Hot Vada Pav delivered!')
-    : (L.id === worldLevels.length ? 'Tokyo is yours!' : 'Package delivered!');
+    : wid === 'paris'
+      ? (L.id === worldLevels.length ? 'Paris Croissant Master!' : 'Warm croissants delivered!')
+      : (L.id === worldLevels.length ? 'Tokyo is yours!' : 'Package delivered!');
   const titles = {
     delivered: ['Delivered', winTitle],
     crashed: ['Run over', 'Wiped out'],
@@ -1874,6 +1945,10 @@ function updateVisuals(dt) {
     seaLink.position.set(camera.position.x + 95, -52, camera.position.z - 420);
     seaLink.userData.tips[0].visible = blinkOn;
     seaLink.userData.tips[1].visible = !blinkOn;
+  }
+  if (eiffelTower.visible) {
+    eiffelTower.position.set(camera.position.x + 110, -56, camera.position.z - 425);
+    eiffelTower.userData.tip.visible = blinkOn;
   }
 
   if (state.hintT > 0) {
