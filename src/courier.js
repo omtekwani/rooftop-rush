@@ -424,15 +424,21 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const spriteTexCache = new Map();
 let sharedSpritePlane = null;
 
+const ATLAS_PAD_X = 0.002;
+const ATLAS_PAD_Y = 0.002;
+
 function loadAtlasTexture(url) {
   if (spriteTexCache.has(url)) return spriteTexCache.get(url);
   const loader = new THREE.TextureLoader();
   const tex = loader.load(url);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.repeat.set(1 / 4, 1 / 3);
+  tex.generateMipmaps = false;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(1 / 4 - ATLAS_PAD_X * 2, 1 / 3 - ATLAS_PAD_Y * 2);
   tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.anisotropy = 4;
+  tex.minFilter = THREE.LinearFilter;
+  tex.anisotropy = 1;
   spriteTexCache.set(url, tex);
   return tex;
 }
@@ -490,7 +496,7 @@ function setAtlasSlot(c, slot) {
   c.lastSlot = slot;
   const col = slot % 4;
   const row = Math.floor(slot / 4);
-  c.tex.offset.set(col * 0.25, 1 - (row + 1) / 3);
+  c.tex.offset.set(col * 0.25 + ATLAS_PAD_X, 1 - (row + 1) / 3 + ATLAS_PAD_Y);
 }
 
 // Blend limbs, knees, elbows, torso twist and fluttering headband ribbons toward a pose
@@ -501,56 +507,63 @@ export function poseCourier(c, pose, t, dt, speed = 12, extra = {}) {
     const vy = extra.vy || 0;
     let slot = 1;
     let bob = 0;
-    let tiltZ = clamp(-laneDelta * 0.12, -0.22, 0.22);
+    let tiltZ = clamp(-laneDelta * 0.08, -0.15, 0.15);
     let sx = 1;
     let sy = 1;
 
     switch (pose) {
       case 'run': {
-        if (Math.abs(laneDelta) > 0.42) {
+        if (Math.abs(laneDelta) > 0.55) {
           slot = laneDelta < 0 ? 8 : 9;
         } else {
-          const fps = 7.5 + Math.min(6, speed * 0.28);
+          // Stride-locked, crisp FPS (no frantic flicker or horizontal snap)
+          const fps = 6.8 + Math.min(3.2, speed * 0.14);
           slot = Math.floor(t * fps) % 4;
+          tiltZ = 0;
         }
-        bob = Math.abs(Math.sin(t * 11)) * 0.04;
+        // Subtle vertical contact bounce synced to stride phase
+        bob = Math.abs(Math.sin(t * 7.2)) * 0.032;
         break;
       }
       case 'air':
         slot = vy > 2.2 ? 5 : 6;
-        sx = 0.96; sy = 1.04;
+        sx = 0.97; sy = 1.03;
+        tiltZ = clamp(-laneDelta * 0.05, -0.1, 0.1);
         break;
       case 'zip':
         slot = 4;
-        tiltZ += Math.sin(t * 5) * 0.06;
+        tiltZ = Math.sin(t * 4.5) * 0.04;
         break;
       case 'slide':
         slot = 7;
-        sx = 1.06; sy = 0.84;
+        sx = 1.04; sy = 0.86;
+        tiltZ = 0;
         break;
       case 'win':
         slot = 11;
-        bob = Math.abs(Math.sin(t * 6)) * 0.16;
+        bob = Math.abs(Math.sin(t * 5.5)) * 0.12;
         tiltZ = 0;
         break;
       case 'crash':
       case 'fall':
         slot = 10;
-        tiltZ = Math.sin(t * 16) * 0.12;
+        tiltZ = Math.sin(t * 12) * 0.08;
         break;
       case 'idle':
       case 'wave':
       default:
         slot = 1;
-        sy = 1 + Math.sin(t * 2.5) * 0.018;
+        sy = 1 + Math.sin(t * 2.2) * 0.012;
+        tiltZ = 0;
         break;
     }
 
     setAtlasSlot(c, slot);
-    c.card.position.y += (bob - c.card.position.y) * Math.min(1, dt * 16);
-    c.card.rotation.z += (tiltZ - c.card.rotation.z) * Math.min(1, dt * 14);
-    c.card.scale.x += (sx - c.card.scale.x) * Math.min(1, dt * 14);
-    c.card.scale.y += (sy - c.card.scale.y) * Math.min(1, dt * 14);
+    const k = Math.min(1, dt * 14);
+    c.card.position.y += (bob - c.card.position.y) * k;
+    c.card.rotation.z += (tiltZ - c.card.rotation.z) * k;
+    c.card.scale.x += (sx - c.card.scale.x) * k;
+    c.card.scale.y += (sy - c.card.scale.y) * k;
     if (c.shield && c.shield.visible) c.shield.rotation.y = t * 1.6;
     return;
   }
