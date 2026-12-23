@@ -19,31 +19,23 @@
       "id": "champ",
       "name": "Champ",
       "city": "Mumbai",
-      "role": "3D Crown Runner",
-      "rig": "3d",
+      "role": "#1 Crown Runner",
+      "rig": "sprite",
+      "atlas": "/avatars/champ/atlas.webp",
       "unlock": { "type": "free", "cost": 0 },
       "portrait": "/avatars/champ/portrait.webp",
-      "defaultOutfit": "champ-classic",
-      "hairStyle": "spiky",
-      "accessory": "crown",
-      "badgeTop": "वडा पाव",
-      "badgeBottom": "EXPRESS",
-      "palette": { "skin": "#e8b48c", "hair": "#3a2216", "band": "#dc2626" }
+      "defaultOutfit": "champ-classic"
     },
     {
       "id": "dash",
       "name": "Dash",
       "city": "Street",
-      "role": "3D Hoodie Skater",
-      "rig": "3d",
+      "role": "Hoodie Skater",
+      "rig": "sprite",
+      "atlas": "/avatars/dash/atlas.webp",
       "unlock": { "type": "free", "cost": 0 },
       "portrait": "/avatars/dash/portrait.webp",
-      "defaultOutfit": "dash-street",
-      "hairStyle": "hood",
-      "accessory": "cap",
-      "badgeTop": "वडा पाव",
-      "badgeBottom": "EXPRESS",
-      "palette": { "skin": "#e2ac85", "hair": "#1f1512", "band": "#dc2626" }
+      "defaultOutfit": "dash-street"
     }
   ],
   "outfits": [
@@ -73,6 +65,7 @@
       "charId": "champ",
       "name": "Number One",
       "unlock": { "type": "free", "cost": 0 },
+      "tint": "#ffffff",
       "palette": { "jacket": "#2b8cc4", "pants": "#c82333", "bag": "#f59e0b", "band": "#dc2626", "shoes": "#f8fafc" }
     },
     {
@@ -80,6 +73,7 @@
       "charId": "champ",
       "name": "Golden King",
       "unlock": { "type": "coins", "cost": 140 },
+      "tint": "#ffe6a3",
       "palette": { "jacket": "#f59e0b", "pants": "#991b1b", "bag": "#fde047", "band": "#ea580c", "shoes": "#fff7ed" }
     },
     {
@@ -87,6 +81,7 @@
       "charId": "champ",
       "name": "Cyber Mint",
       "unlock": { "type": "coins", "cost": 200 },
+      "tint": "#c4fff9",
       "palette": { "jacket": "#14b8a6", "pants": "#1e293b", "bag": "#3ff0ff", "band": "#3b82f6", "shoes": "#f1f5f9" }
     },
     {
@@ -94,6 +89,7 @@
       "charId": "dash",
       "name": "Street Denim",
       "unlock": { "type": "free", "cost": 0 },
+      "tint": "#ffffff",
       "palette": { "jacket": "#3b6ea5", "pants": "#1f324d", "bag": "#f59e0b", "band": "#dc2626", "shoes": "#dc2626" }
     },
     {
@@ -101,6 +97,7 @@
       "charId": "dash",
       "name": "Bandra Sunset",
       "unlock": { "type": "coins", "cost": 160 },
+      "tint": "#ffd4b8",
       "palette": { "jacket": "#ea580c", "pants": "#292524", "bag": "#facc15", "band": "#f59e0b", "shoes": "#fef3c7" }
     },
     {
@@ -108,6 +105,7 @@
       "charId": "dash",
       "name": "Neon Ice",
       "unlock": { "type": "coins", "cost": 220 },
+      "tint": "#c7e8ff",
       "palette": { "jacket": "#0284c7", "pants": "#0f172a", "bag": "#38bdf8", "band": "#ff3d8b", "shoes": "#e0f2fe" }
     }
   ]

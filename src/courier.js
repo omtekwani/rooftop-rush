@@ -557,6 +557,7 @@ export function poseCourier(c, pose, t, dt, speed = 12, extra = {}) {
     const vy = extra.vy || 0;
     let slot = 1;
     let bob = 0;
+    let tiltX = 0;
     let tiltZ = clamp(-laneDelta * 0.08, -0.15, 0.15);
     let sx = 1;
     let sy = 1;
@@ -566,13 +567,13 @@ export function poseCourier(c, pose, t, dt, speed = 12, extra = {}) {
         if (Math.abs(laneDelta) > 0.55) {
           slot = laneDelta < 0 ? 8 : 9;
         } else {
-          // Stride-locked, crisp FPS (no frantic flicker or horizontal snap)
-          const fps = 6.8 + Math.min(3.2, speed * 0.14);
+          // Stride-locked, crisp FPS (zero flicker or horizontal snap)
+          const fps = 7.2 + Math.min(3.2, speed * 0.14);
           slot = Math.floor(t * fps) % 4;
           tiltZ = 0;
         }
         // Subtle vertical contact bounce synced to stride phase
-        bob = Math.abs(Math.sin(t * 7.2)) * 0.032;
+        bob = Math.abs(Math.sin(t * 7.2)) * 0.028;
         break;
       }
       case 'air':
@@ -595,9 +596,16 @@ export function poseCourier(c, pose, t, dt, speed = 12, extra = {}) {
         tiltZ = 0;
         break;
       case 'crash':
+        // Real 3D backward tumble onto back behind the obstacle (no flat paper wiggle!)
+        slot = 10;
+        tiltX = -1.32;
+        tiltZ = 0.08;
+        bob = 0.22;
+        break;
       case 'fall':
         slot = 10;
-        tiltZ = Math.sin(t * 12) * 0.08;
+        tiltX = -0.35;
+        tiltZ = Math.sin(t * 12) * 0.1;
         break;
       case 'idle':
       case 'wave':
@@ -611,6 +619,7 @@ export function poseCourier(c, pose, t, dt, speed = 12, extra = {}) {
     setAtlasSlot(c, slot);
     const k = Math.min(1, dt * 14);
     c.card.position.y += (bob - c.card.position.y) * k;
+    c.card.rotation.x += (tiltX - c.card.rotation.x) * k;
     c.card.rotation.z += (tiltZ - c.card.rotation.z) * k;
     c.card.scale.x += (sx - c.card.scale.x) * k;
     c.card.scale.y += (sy - c.card.scale.y) * k;
