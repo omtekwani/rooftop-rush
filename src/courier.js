@@ -99,6 +99,25 @@ function getShared() {
   const beretTipGeo = new THREE.SphereGeometry(0.035, 8, 6);
   const visorGeo = new THREE.BoxGeometry(0.36, 0.1, 0.18);
   const shieldGeo = new THREE.SphereGeometry(1.15, 20, 14);
+  // Champ's 3D cardboard serrated crown (7 peaks + stitched band)
+  const crownPeak = new THREE.ConeGeometry(0.068, 0.18, 4);
+  const crownBand = new THREE.CylinderGeometry(0.235, 0.22, 0.12, 16);
+  const crownSpecs = [{ geo: crownBand, p: [0, 0.19, 0] }];
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    crownSpecs.push({
+      geo: crownPeak,
+      p: [Math.cos(a) * 0.19, 0.30, Math.sin(a) * 0.19],
+      r: [0, -a, 0],
+    });
+  }
+  const crownGeo = mergeParts(crownSpecs);
+  crownPeak.dispose();
+  crownBand.dispose();
+  // Dash's 3D pullover hood + red-white trucker cap
+  const hoodGeo = new THREE.SphereGeometry(0.268, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.72);
+  const capDomeGeo = new THREE.SphereGeometry(0.235, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  const capBrimGeo = new THREE.BoxGeometry(0.32, 0.04, 0.22);
   unitBox.dispose();
 
   sharedAssets = {
@@ -113,6 +132,10 @@ function getShared() {
     beretTipGeo,
     visorGeo,
     shieldGeo,
+    crownGeo,
+    hoodGeo,
+    capDomeGeo,
+    capBrimGeo,
     faceTex: new Map(),
     jacketTex: new Map(),
     backpackTex: new Map(),
@@ -235,11 +258,18 @@ export function makeCourier(colors = {}, opts = {}) {
     const bun = new THREE.Mesh(shared.hairBunGeo, m.hair);
     bun.position.set(0, 0.06, 0.25);
     head.add(bun);
+  } else if (hairStyle === 'hood') {
+    // Crisp off-white pullover hoodie shell framing Dash's head
+    const hoodMat = toon(0xf1f5f9);
+    const hood = new THREE.Mesh(shared.hoodGeo, hoodMat);
+    hood.position.set(0, 0.03, 0.04);
+    hood.rotation.x = 0.22;
+    head.add(hood);
   } else {
     head.add(new THREE.Mesh(shared.hairSpikesGeo, m.hair));
   }
 
-  // Optional headband / bandana / visor / beret
+  // Optional headband / bandana / visor / beret / crown / cap
   const showBand = accessory === 'headband' || accessory === 'bandana';
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.242, 0.242, accessory === 'bandana' ? 0.095 : 0.06, 18, 1, true), m.band);
   band.position.y = accessory === 'bandana' ? 0.08 : 0.06;
@@ -262,6 +292,26 @@ export function makeCourier(colors = {}, opts = {}) {
     const tip = new THREE.Mesh(shared.beretTipGeo, m.beretPin);
     tip.position.set(0.04, 0.27, 0.04);
     head.add(tip);
+  } else if (accessory === 'crown') {
+    // Champ's iconic 3D cardboard serrated crown
+    const crownMat = toon(0xc8ad82);
+    const crown = new THREE.Mesh(shared.crownGeo, crownMat);
+    head.add(crown);
+    // Red checkered bandana knot around collar
+    const bandana = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.17, 0.09, 12), toon(0xdc2626));
+    bandana.position.set(0, 0.72, 0);
+    body.add(bandana);
+  } else if (accessory === 'cap') {
+    // Dash's iconic red-and-white trucker cap peeking from under the hoodie
+    const capRed = toon(0xdc2626);
+    const capWhite = toon(0xf8fafc);
+    const dome = new THREE.Mesh(shared.capDomeGeo, capWhite);
+    dome.position.set(0, 0.055, -0.02);
+    head.add(dome);
+    const brim = new THREE.Mesh(shared.capBrimGeo, capRed);
+    brim.position.set(0, 0.075, -0.26);
+    brim.rotation.x = 0.08;
+    head.add(brim);
   }
 
   // Chained fluttering ribbon tails (shown for headband/bandana)
@@ -631,12 +681,13 @@ export function poseCourier(c, pose, t, dt, speed = 12, extra = {}) {
       bob = Math.abs(Math.sin(t * 6)) * 0.28;
       break;
     case 'crash':
-      la = 1.6; fl = 0.7;
-      ra = 1.2; fr = 0.8;
-      lx = 0.6; kl = -0.7;
-      rx = 0.2; kr = -0.4;
-      tilt = 1.45;
-      bob = 0.15;
+      // Real 3D backward knockback & tumble flat onto back (NOT a flat paper tilt!)
+      la = 2.45; fl = 0.55;
+      ra = 2.05; fr = 0.65;
+      lx = 0.72; kl = -0.85;
+      rx = 0.42; kr = -0.55;
+      tilt = -1.48;
+      bob = 0.26;
       break;
     case 'fall':
       la = 2.75 + Math.sin(t * 20) * 0.3; fl = 0.35;

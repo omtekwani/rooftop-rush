@@ -562,11 +562,15 @@ function rebuildPlayerCourier() {
     courier = makeSpriteCourier(ch.atlas, useOutfit.tint || '#ffffff');
   } else {
     const colors = { ...ch.palette, ...useOutfit.palette };
+    const isMumbai = activeWorldId === 'mumbai';
+    if (isMumbai && !useOutfit.palette?.bag) {
+      colors.bag = '#f59e0b';
+    }
     courier = makeCourier(colors, {
       hairStyle: ch.hairStyle,
       accessory: ch.accessory,
-      badgeTop: ch.badgeTop,
-      badgeBottom: ch.badgeBottom,
+      badgeTop: isMumbai ? 'वडा पाव' : (ch.badgeTop || '配達'),
+      badgeBottom: isMumbai ? 'EXPRESS' : (ch.badgeBottom || 'RUSH'),
     });
   }
   scene.add(courier.group);
@@ -583,6 +587,7 @@ const state = {
   lane: 1, x: 0, y: 0, vy: 0, grounded: true, coyote: 0, jumpBufT: 0,
   slideT: 0, slideQueued: false,
   boostT: 0, magnetT: 0, doubleT: 0,
+  crashVelZ: 0,
   shieldCharges: 0, stumbleLeft: 0, invulnT: 0,
   combo: 1, comboT: 0, nearMisses: 0,
   zip: null, falling: false, coins: 0, coinsTotal: 0, endT: 0, outcome: null,
@@ -942,6 +947,7 @@ function resetRun(level) {
     level, dist: 0, speed: level.s0, elapsed: 0, lane: 1, x: 0, y: 0, vy: 0, grounded: true,
     coyote: 0, jumpBufT: 0, slideT: 0, slideQueued: false,
     boostT: 0, magnetT: level.daily ? level.daily.mod.magnetStart : 0, doubleT: 0,
+    crashVelZ: 0,
     shieldCharges: level.demo ? 0 : diff.freeShield,
     stumbleLeft: level.demo ? 0 : diff.stumbleBuffer,
     invulnT: 0, combo: 1, comboT: 0, nearMisses: 0,
@@ -1072,6 +1078,7 @@ function switchWorld(worldId) {
   const wid = WORLDS[worldId] ? worldId : 'tokyo';
   store.update((s) => { s.world = wid; });
   applyWorldTheme(wid);
+  rebuildPlayerCourier();
   if (state.mode === 'menu') resetRun(DEMO);
 }
 
@@ -1347,8 +1354,24 @@ function updateHud() {
   if (state.shieldCharges > 0) setText('pu-shield', 'Shield');
   else if (state.stumbleLeft > 0) setText('pu-shield', 'Grace');
   setHidden('pu-magnet', state.magnetT <= 0);
+  if (state.magnetT > 0) {
+    setText('pu-magnet-t', `${state.magnetT.toFixed(1)}s`);
+    $('pu-magnet-bar').style.transform = `scaleX(${clamp(state.magnetT / 7, 0, 1)})`;
+    $('pu-magnet').classList.toggle('low', state.magnetT < 1.8);
+  }
   setHidden('pu-double', state.doubleT <= 0);
+  if (state.doubleT > 0) {
+    setText('pu-double-t', `${state.doubleT.toFixed(1)}s`);
+    $('pu-double-bar').style.transform = `scaleX(${clamp(state.doubleT / 8, 0, 1)})`;
+    $('pu-double').classList.toggle('low', state.doubleT < 1.8);
+  }
   setHidden('pu-boost', state.boostT <= 0);
+  if (state.boostT > 0) {
+    setText('pu-boost-lbl', activeWorldId === 'mumbai' ? 'Chai Turbo' : 'Boost');
+    setText('pu-boost-t', `${state.boostT.toFixed(1)}s`);
+    $('pu-boost-bar').style.transform = `scaleX(${clamp(state.boostT / 3, 0, 1)})`;
+    $('pu-boost').classList.toggle('low', state.boostT < 1.1);
+  }
 }
 
 // ---------------------------------------------------------------- update
@@ -1590,8 +1613,10 @@ function crash() {
   state.mode = 'ending';
   state.outcome = 'crashed';
   state.endT = 0;
-  state.shake = 0.6;
+  state.shake = 0.65;
   state.speed = 0;
+  state.vy = 6.2;
+  state.crashVelZ = 8.4;
   sfx.setDucked(true);
   sfx.crash();
 }
@@ -1618,6 +1643,16 @@ function updateEnding(dt) {
     state.x += (0 - state.x) * Math.min(1, dt * 4);
     state.y = Math.max(0, state.y + (state.vy -= GRAVITY * dt) * dt);
     if (state.y === 0) state.vy = 0;
+  } else if (state.outcome === 'crashed') {
+    // Physical backward knockback + bounce onto back behind the obstacle!
+    state.dist = Math.max(0, state.dist - state.crashVelZ * dt);
+    state.crashVelZ *= Math.max(0, 1 - dt * 3.8);
+    state.vy -= GRAVITY * 0.85 * dt;
+    state.y += state.vy * dt;
+    if (state.y <= 0) {
+      state.y = 0;
+      state.vy = Math.abs(state.vy) > 2.2 ? -state.vy * 0.34 : 0;
+    }
   } else if (state.outcome === 'late') {
     state.speed *= 1 - Math.min(1, dt * 3);
     state.dist += state.speed * dt;
