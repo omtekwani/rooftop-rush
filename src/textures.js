@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-const JP_FONT = '"Yu Gothic", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif';
+const JP_FONT = '"Noto Sans JP", "Yu Gothic", "Meiryo", "Hiragino Sans", sans-serif';
+const EN_FONT = '"Chakra Petch", "Segoe UI", system-ui, sans-serif';
 
 function canvasTexture(c, repeat = false) {
   const t = new THREE.CanvasTexture(c);
@@ -54,20 +55,21 @@ export function makeWindowTexture(colors) {
   return canvasTexture(c, true);
 }
 
-// Vertical neon sign with one character per row.
-export function makeSignTexture(word, color) {
-  const chars = [...word];
-  const cell = 92;
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = chars.length * cell + 36;
+// Draw crisp bilingual vertical neon sign (JP vertical stack + EN pill footer).
+function drawSignCanvas(c, jp, en, color) {
+  const chars = [...jp];
+  const cell = 84;
+  const footerH = en ? 64 : 0;
+  c.width = 160;
+  c.height = chars.length * cell + 34 + footerH;
   const g = c.getContext('2d');
+
   g.fillStyle = '#0f0a1c';
-  roundRect(g, 6, 6, c.width - 12, c.height - 12, 14);
+  roundRect(g, 6, 6, c.width - 12, c.height - 12, 16);
   g.fill();
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  // Fast 3-layer glow stroke (replaces slow CPU shadowBlur Gaussian filter)
+  // Fast 3-layer glow stroke (zero CPU shadowBlur)
   g.strokeStyle = color;
   g.globalAlpha = 0.25;
   g.lineWidth = 18;
@@ -79,36 +81,66 @@ export function makeSignTexture(word, color) {
   g.lineWidth = 5;
   g.stroke();
 
-  g.font = `bold 68px ${JP_FONT}`;
+  g.font = `700 66px ${JP_FONT}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   chars.forEach((ch, i) => {
     const cy = 18 + cell * i + cell / 2;
     g.strokeStyle = color;
     g.globalAlpha = 0.28;
-    g.lineWidth = 14;
+    g.lineWidth = 13;
     g.strokeText(ch, c.width / 2, cy);
     g.globalAlpha = 0.6;
-    g.lineWidth = 6;
+    g.lineWidth = 5;
     g.strokeText(ch, c.width / 2, cy);
     g.globalAlpha = 1;
     g.fillStyle = '#fff';
     g.fillText(ch, c.width / 2, cy);
   });
+
+  if (en) {
+    const py = c.height - footerH - 2;
+    g.fillStyle = '#18102d';
+    roundRect(g, 14, py, c.width - 28, 48, 10);
+    g.fill();
+    g.strokeStyle = color;
+    g.lineWidth = 3;
+    g.stroke();
+    g.fillStyle = '#ffffff';
+    g.font = `700 ${en.length > 7 ? 20 : 25}px ${EN_FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(en, c.width / 2, py + 25);
+  }
+}
+
+export function makeSignTexture(jp, en, color) {
+  const c = document.createElement('canvas');
+  drawSignCanvas(c, jp, en, color);
   const t = canvasTexture(c);
-  t.userData.aspect = c.width / c.height;
+  t.userData = { aspect: c.width / c.height, canvas: c, jp, en, color };
   return t;
 }
 
-// Horizontal banner (used for the slide-under signs and the finish gate).
-export function makeBannerTexture(text, color, w = 512, h = 256, size = 120) {
-  const c = document.createElement('canvas');
+export function redrawSignTexture(tex, jp, en, color) {
+  drawSignCanvas(tex.userData.canvas, jp, en, color);
+  tex.needsUpdate = true;
+}
+
+// Horizontal bilingual banner (JP top, EN subtitle, optional ▼ SLIDE ▼ lip).
+function drawBannerCanvas(c, jp, en, color, opts = {}) {
+  const w = opts.w || 512;
+  const h = opts.h || 256;
+  const size = opts.size || 96;
+  const slideTip = Boolean(opts.slideTip);
   c.width = w;
   c.height = h;
   const g = c.getContext('2d');
+
   g.fillStyle = '#120a20';
   g.fillRect(0, 0, w, h);
-  // Fast 3-layer glow frame + text (zero CPU shadowBlur)
+
+  // Fast 3-layer glow frame (zero CPU shadowBlur)
   g.strokeStyle = color;
   g.globalAlpha = 0.25;
   g.lineWidth = 28;
@@ -120,64 +152,93 @@ export function makeBannerTexture(text, color, w = 512, h = 256, size = 120) {
   g.lineWidth = 8;
   g.strokeRect(14, 14, w - 28, h - 28);
 
-  g.font = `bold ${size}px ${JP_FONT}`;
+  const jpY = en ? (slideTip ? h * 0.34 : h * 0.42) : h * 0.52;
+  g.font = `700 ${size}px ${JP_FONT}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.strokeStyle = color;
   g.lineJoin = 'round';
   g.globalAlpha = 0.28;
   g.lineWidth = Math.max(8, size * 0.14);
-  g.strokeText(text, w / 2, h / 2 + 4);
+  g.strokeText(jp, w / 2, jpY);
   g.globalAlpha = 0.6;
   g.lineWidth = Math.max(4, size * 0.06);
-  g.strokeText(text, w / 2, h / 2 + 4);
+  g.strokeText(jp, w / 2, jpY);
   g.globalAlpha = 1;
   g.fillStyle = '#fff';
-  g.fillText(text, w / 2, h / 2 + 4);
-  return canvasTexture(c);
+  g.fillText(jp, w / 2, jpY);
+
+  if (en) {
+    const divY = slideTip ? h * 0.56 : h * 0.64;
+    g.strokeStyle = color;
+    g.globalAlpha = 0.6;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(46, divY);
+    g.lineTo(w - 46, divY);
+    g.stroke();
+    g.globalAlpha = 1;
+    g.fillStyle = '#f8fafc';
+    g.font = `700 ${slideTip ? 40 : 46}px ${EN_FONT}`;
+    g.fillText(en, w / 2, divY + (slideTip ? 28 : 34));
+  }
+
+  if (slideTip) {
+    const barH = 38;
+    g.fillStyle = color;
+    g.fillRect(14, h - barH - 8, w - 28, barH);
+    g.fillStyle = '#120a20';
+    g.font = `700 26px ${EN_FONT}`;
+    g.fillText('▼  SLIDE  ▼', w / 2, h - barH / 2 - 7);
+  }
+}
+
+export function makeBannerTexture(jp, en, color, opts = {}) {
+  const c = document.createElement('canvas');
+  drawBannerCanvas(c, jp, en, color, opts);
+  const t = canvasTexture(c);
+  t.userData = { canvas: c, jp, en, color, opts };
+  return t;
+}
+
+export function redrawBannerTexture(tex, jp, en, color, opts = {}) {
+  drawBannerCanvas(tex.userData.canvas, jp, en, color, opts);
+  tex.needsUpdate = true;
 }
 
 // High-res streetwear jacket texture with dark shoulder yoke, seams, zipper and anime highlights.
-export function makeJacketTexture(baseHex = '#ff5a36') {
+export function makeJacketTexture(baseHex = '#ff5a36', accentHex = '#3ff0ff') {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 512;
   const g = c.getContext('2d');
 
-  // Base jacket color
   g.fillStyle = baseHex;
   g.fillRect(0, 0, 512, 512);
 
-  // Subtle cel-shaded highlight bands along upper chest/back
   g.fillStyle = 'rgba(255, 255, 255, 0.14)';
   g.fillRect(0, 90, 512, 34);
   g.fillStyle = 'rgba(20, 10, 28, 0.16)';
   g.fillRect(0, 390, 512, 122);
 
-  // Dark cyberpunk shoulder yoke
   g.fillStyle = '#1d1b2e';
   g.fillRect(0, 0, 512, 118);
 
-  // Bright cyan reflective trim under yoke
-  g.fillStyle = '#3ff0ff';
+  g.fillStyle = accentHex;
   g.fillRect(0, 118, 512, 10);
 
-  // Vertical side panels and seams
   g.fillStyle = '#25213a';
   g.fillRect(112, 128, 32, 384);
   g.fillRect(368, 128, 32, 384);
 
-  // Collar band seam
   g.fillStyle = '#13101f';
   g.fillRect(0, 0, 512, 26);
 
-  // Front zipper strip (centered at u=0.5) and subtle stitch lines
   g.fillStyle = '#1b1829';
   g.fillRect(246, 26, 20, 486);
   g.fillStyle = '#cbd5e1';
   g.fillRect(254, 26, 4, 486);
 
-  // Diagonal techwear vent stripes
   g.strokeStyle = 'rgba(18, 12, 30, 0.45)';
   g.lineWidth = 6;
   for (const x0 of [40, 180, 310, 440]) {
@@ -187,7 +248,6 @@ export function makeJacketTexture(baseHex = '#ff5a36') {
     g.stroke();
   }
 
-  // Subtle stitched seam dashes
   g.strokeStyle = 'rgba(255, 255, 255, 0.22)';
   g.lineWidth = 3;
   g.setLineDash([12, 10]);
@@ -199,7 +259,6 @@ export function makeJacketTexture(baseHex = '#ff5a36') {
   g.stroke();
   g.setLineDash([]);
 
-  // Bottom hem ribbing
   g.fillStyle = '#181526';
   g.fillRect(0, 466, 512, 46);
   g.fillStyle = 'rgba(255, 255, 255, 0.25)';
@@ -208,19 +267,22 @@ export function makeJacketTexture(baseHex = '#ff5a36') {
   return canvasTexture(c);
 }
 
-// High-res back panel texture for the yellow hardshell delivery backpack.
-export function makeBackpackTexture(baseHex = '#ffd23a') {
+// Parameterized hardshell delivery backpack texture (instant outfits/city badges!).
+export function makeBackpackTexture(baseHex = '#ffd23a', opts = {}) {
+  const badgeTop = opts.badgeTop || '配達';
+  const badgeBottom = opts.badgeBottom || 'RUSH';
+  const accentHex = opts.accentHex || '#3ff0ff';
+  const borderHex = opts.borderHex || '#ff3d8b';
+
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 512;
   const g = c.getContext('2d');
 
-  // Yellow outer shell
   g.fillStyle = baseHex;
   g.fillRect(0, 0, 512, 512);
 
-  // Outer panel bevel shadow
-  g.fillStyle = 'rgba(130, 75, 0, 0.22)';
+  g.fillStyle = 'rgba(20, 10, 30, 0.2)';
   roundRect(g, 20, 20, 472, 472, 34);
   g.fill();
 
@@ -228,12 +290,10 @@ export function makeBackpackTexture(baseHex = '#ffd23a') {
   roundRect(g, 34, 34, 444, 444, 26);
   g.fill();
 
-  // Top highlight band
-  g.fillStyle = 'rgba(255, 255, 255, 0.28)';
+  g.fillStyle = 'rgba(255, 255, 255, 0.26)';
   roundRect(g, 44, 44, 424, 58, 18);
   g.fill();
 
-  // Dark rounded corner bumpers
   g.fillStyle = '#1d1b2d';
   const corners = [
     [0, 0, 74, 74], [438, 0, 74, 74],
@@ -244,50 +304,45 @@ export function makeBackpackTexture(baseHex = '#ffd23a') {
     g.fill();
   }
 
-  // Top flap seam
   g.fillStyle = '#201b30';
   g.fillRect(28, 134, 456, 16);
-  g.fillStyle = '#d99b00';
+  g.fillStyle = 'rgba(0, 0, 0, 0.25)';
   g.fillRect(28, 150, 456, 10);
 
-  // Vertical buckle straps
   for (const sx of [106, 368]) {
     g.fillStyle = '#1d1b2d';
     g.fillRect(sx, 36, 38, 220);
     g.fillStyle = '#383452';
     roundRect(g, sx - 6, 122, 50, 56, 8);
     g.fill();
-    g.fillStyle = '#3ff0ff';
+    g.fillStyle = accentHex;
     g.fillRect(sx + 6, 144, 26, 10);
   }
 
-  // Reflective cyan & white safety strip
   g.fillStyle = '#141122';
   g.fillRect(28, 258, 456, 46);
-  g.fillStyle = '#3ff0ff';
+  g.fillStyle = accentHex;
   g.fillRect(28, 266, 456, 18);
   g.fillStyle = '#e8fbff';
   g.fillRect(28, 286, 456, 10);
 
-  // Crisp cyberpunk delivery badge
   g.fillStyle = '#181129';
-  roundRect(g, 82, 336, 348, 118, 16);
+  roundRect(g, 76, 336, 360, 118, 16);
   g.fill();
   g.lineWidth = 6;
-  g.strokeStyle = '#ff3d8b';
+  g.strokeStyle = borderHex;
   g.stroke();
 
-  g.fillStyle = '#3ff0ff';
-  g.font = `bold 44px ${JP_FONT}`;
+  g.fillStyle = accentHex;
+  g.font = `700 ${badgeTop.length > 4 ? 34 : 44}px ${JP_FONT}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText('配達', 256, 376);
+  g.fillText(badgeTop, 256, 376);
 
   g.fillStyle = '#ffffff';
-  g.font = 'bold 34px "Chakra Petch", "Segoe UI", sans-serif';
-  g.fillText('RUSH', 256, 422);
+  g.font = `700 34px ${EN_FONT}`;
+  g.fillText(badgeBottom, 256, 422);
 
-  // Small zippered pocket outline at top
   g.strokeStyle = 'rgba(29, 27, 45, 0.55)';
   g.lineWidth = 6;
   g.beginPath();
@@ -298,41 +353,34 @@ export function makeBackpackTexture(baseHex = '#ffd23a') {
   return canvasTexture(c);
 }
 
-// High-res anime face texture oriented so the face sits on the front (-Z) hemisphere.
-export function makeFaceTexture() {
+// Anime face texture parameterized by skin tone.
+export function makeFaceTexture(skinHex = '#ffd9bd') {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 512;
   const g = c.getContext('2d');
 
-  // Warm anime skin base
-  g.fillStyle = '#ffd9bd';
+  g.fillStyle = skinHex;
   g.fillRect(0, 0, 512, 512);
 
-  // Soft blush patches
   const drawBlush = (cx, cy) => {
     const gr = g.createRadialGradient(cx, cy, 2, cx, cy, 26);
-    gr.addColorStop(0, 'rgba(255, 110, 120, 0.32)');
+    gr.addColorStop(0, 'rgba(255, 110, 120, 0.28)');
     gr.addColorStop(1, 'rgba(255, 110, 120, 0)');
     g.fillStyle = gr;
     g.beginPath();
     g.arc(cx, cy, 26, 0, Math.PI * 2);
     g.fill();
   };
-
-  // Face center at u=0.5, v=0.5 (head sphere rotated so u=0.5 faces -Z)
   drawBlush(206, 290);
   drawBlush(306, 290);
 
-  // Anime eyes
   for (const [ex, dir] of [[218, -1], [294, 1]]) {
-    // White sclera
     g.fillStyle = '#ffffff';
     g.beginPath();
     g.ellipse(ex, 262, 18, 24, 0, 0, Math.PI * 2);
     g.fill();
 
-    // Dark iris gradient
     const ig = g.createLinearGradient(ex, 240, ex, 286);
     ig.addColorStop(0, '#171029');
     ig.addColorStop(0.6, '#2b2458');
@@ -342,7 +390,6 @@ export function makeFaceTexture() {
     g.ellipse(ex, 264, 13, 20, 0, 0, Math.PI * 2);
     g.fill();
 
-    // Upper lash line
     g.strokeStyle = '#140f20';
     g.lineWidth = 7;
     g.lineCap = 'round';
@@ -351,14 +398,12 @@ export function makeFaceTexture() {
     g.quadraticCurveTo(ex, 236, ex + 19, 249);
     g.stroke();
 
-    // Bright glint highlights
     g.fillStyle = '#ffffff';
     g.beginPath();
     g.arc(ex - 5, 255, 5.5, 0, Math.PI * 2);
     g.arc(ex + 5, 272, 3, 0, Math.PI * 2);
     g.fill();
 
-    // Determined brow
     g.strokeStyle = '#231338';
     g.lineWidth = 5;
     g.beginPath();
@@ -367,8 +412,7 @@ export function makeFaceTexture() {
     g.stroke();
   }
 
-  // Subtle nose shadow
-  g.fillStyle = 'rgba(180, 110, 80, 0.45)';
+  g.fillStyle = 'rgba(120, 60, 40, 0.35)';
   g.beginPath();
   g.moveTo(256, 284);
   g.lineTo(252, 294);
@@ -376,7 +420,6 @@ export function makeFaceTexture() {
   g.closePath();
   g.fill();
 
-  // Confident smile
   g.strokeStyle = '#7a3430';
   g.lineWidth = 4;
   g.lineCap = 'round';
@@ -398,7 +441,6 @@ export function makeRoofTexture() {
   g.fillStyle = '#3f3954';
   g.fillRect(0, 0, 512, 512);
 
-  // Subtle panel tint variation
   const cols = 4, rows = 4;
   const pw = 512 / cols, ph = 512 / rows;
   for (let y = 0; y < rows; y++) {
@@ -409,7 +451,6 @@ export function makeRoofTexture() {
     }
   }
 
-  // Expansion seams
   g.strokeStyle = 'rgba(20, 16, 32, 0.55)';
   g.lineWidth = 4;
   for (let i = 0; i <= cols; i++) {
@@ -425,7 +466,6 @@ export function makeRoofTexture() {
     g.stroke();
   }
 
-  // Fine asphalt/concrete grit
   for (let i = 0; i < 900; i++) {
     const gx = (i * 73) % 512;
     const gy = (i * 197 + Math.floor(i / 7) * 31) % 512;
@@ -433,7 +473,6 @@ export function makeRoofTexture() {
     g.fillRect(gx, gy, 3, 3);
   }
 
-  // Painted subtle dashed lane guides matching the 3-lane width
   g.fillStyle = 'rgba(255, 225, 160, 0.14)';
   for (const lx of [192, 320]) {
     for (let y = 18; y < 512; y += 64) {
@@ -446,23 +485,19 @@ export function makeRoofTexture() {
   return t;
 }
 
-// Front face texture for AC unit obstacles (metallic housing, louvered slats & dual fan grilles).
+// Front face texture for AC unit obstacles.
 export function makeAcTexture() {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 160;
   const g = c.getContext('2d');
 
-  // Metallic housing
   g.fillStyle = '#aeb8cc';
   g.fillRect(0, 0, 256, 160);
-
-  // Inner recessed panel
   g.strokeStyle = '#5c667d';
   g.lineWidth = 6;
   g.strokeRect(8, 8, 240, 144);
 
-  // Top hazard accent stripe
   g.fillStyle = '#ffb02e';
   g.fillRect(0, 0, 256, 14);
   g.fillStyle = '#252938';
@@ -476,16 +511,13 @@ export function makeAcTexture() {
     g.fill();
   }
 
-  // Dual circular fan grilles with blades
   for (const cx of [74, 182]) {
     const cy = 88;
-    // Fan cavity
     g.fillStyle = '#1f2330';
     g.beginPath();
     g.arc(cx, cy, 44, 0, Math.PI * 2);
     g.fill();
 
-    // Blades
     g.fillStyle = '#3c4357';
     for (let i = 0; i < 4; i++) {
       const a = i * (Math.PI / 2) + 0.4;
@@ -498,7 +530,6 @@ export function makeAcTexture() {
       g.restore();
     }
 
-    // Concentric wire grille rings
     g.strokeStyle = '#8b96ad';
     g.lineWidth = 2.5;
     for (const r of [18, 31, 44]) {
@@ -506,20 +537,17 @@ export function makeAcTexture() {
       g.arc(cx, cy, r, 0, Math.PI * 2);
       g.stroke();
     }
-    // Crossbars
     g.beginPath();
     g.moveTo(cx - 44, cy); g.lineTo(cx + 44, cy);
     g.moveTo(cx, cy - 44); g.lineTo(cx, cy + 44);
     g.stroke();
 
-    // Center hub
     g.fillStyle = '#6c768d';
     g.beginPath();
     g.arc(cx, cy, 9, 0, Math.PI * 2);
     g.fill();
   }
 
-  // Lower louver vent strip
   g.fillStyle = '#475066';
   g.fillRect(24, 140, 208, 4);
   g.fillRect(24, 147, 208, 4);
@@ -565,7 +593,7 @@ export function buildingGeometry(w, h, d) {
       let u = uv.getX(idx);
       let v = uv.getY(idx);
       if (f === 2 || f === 3) {
-        u = 0.005; v = 0.005; // roof/floor: dark corner of the texture
+        u = 0.005; v = 0.005;
       } else {
         const faceW = f < 2 ? d : w;
         u = u * (faceW / 16) + ox;

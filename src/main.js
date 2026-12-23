@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import './style.css';
-import { LEVELS, DEMO } from './levels.js';
+import { LEVELS, DEMO, DIFFICULTIES, getLevelConfig, getDailyChallenge } from './levels.js';
+import { store, todayKey, yesterdayKey } from './store.js';
 import { getOrder, getReview } from './ai.js';
 import { sfx } from './audio.js';
+import avatarData from './data/avatars.json';
 import {
   makeToonGradient,
   makeWindowTexture,
   makeSignTexture,
+  redrawSignTexture,
   makeBannerTexture,
+  redrawBannerTexture,
   makeRoofTexture,
   makeAcTexture,
   makeGlowTexture,
@@ -21,10 +25,18 @@ const LANES = [-2.5, 0, 2.5];
 const GRAVITY = 34;
 const JUMP_V = 11.5;
 const SLIDE_TIME = 0.75;
+const JUMP_BUFFER = 0.12;
 const ROOF_W = 10;
 const CITY_SPAN = 360;
 const CITY_COUNT = 64;
 const COIN_POOL = 180;
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const $ = (id) => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches;
 
 function mergeParts(specs) {
   const mat4 = new THREE.Matrix4();
@@ -63,13 +75,6 @@ function compactInPlace(arr, keepFn) {
   }
   arr.length = w;
 }
-
-const rand = (a, b) => a + Math.random() * (b - a);
-const randInt = (a, b) => Math.floor(rand(a, b + 1));
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const $ = (id) => document.getElementById(id);
-const isTouch = matchMedia('(pointer: coarse)').matches;
 
 // ---------------------------------------------------------------- renderer
 const canvas = $('game');
@@ -147,7 +152,7 @@ scene.add(hemi);
 const sunLight = new THREE.DirectionalLight(0xffa070, 2.2);
 scene.add(sunLight, sunLight.target);
 
-// Distant lattice tower (Tokyo Tower-ish silhouette), kept at a fixed offset from the camera.
+// Distant Tokyo-Tower-style silhouette
 const tower = new THREE.Group();
 {
   const red = new THREE.MeshBasicMaterial({ color: 0xff5a2a, fog: false, toneMapped: false, wireframe: true });
@@ -207,9 +212,19 @@ const roofTex = makeRoofTexture();
 const acTex = makeAcTexture();
 const boostGlowMat = new THREE.SpriteMaterial({
   map: makeGlowTexture('rgba(57,243,255,0.95)', 'rgba(57,243,255,0)'),
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-  toneMapped: false,
+  blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+});
+const magnetGlowMat = new THREE.SpriteMaterial({
+  map: makeGlowTexture('rgba(255,61,139,0.9)', 'rgba(255,61,139,0)'),
+  blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+});
+const doubleGlowMat = new THREE.SpriteMaterial({
+  map: makeGlowTexture('rgba(255,210,58,0.9)', 'rgba(255,160,0,0)'),
+  blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+});
+const shieldGlowMat = new THREE.SpriteMaterial({
+  map: makeGlowTexture('rgba(125,255,176,0.9)', 'rgba(63,240,255,0)'),
+  blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
 });
 
 const mats = {
@@ -225,6 +240,9 @@ const mats = {
   tankBand: new THREE.MeshToonMaterial({ color: 0x3a7bd5, gradientMap: toonGrad }),
   coin: new THREE.MeshStandardMaterial({ color: 0xffc93a, emissive: 0xff9a00, emissiveIntensity: 0.8, metalness: 0.5, roughness: 0.35 }),
   boost: new THREE.MeshBasicMaterial({ color: 0x39f3ff, toneMapped: false }),
+  magnet: new THREE.MeshBasicMaterial({ color: 0xff3d8b, toneMapped: false }),
+  double: new THREE.MeshBasicMaterial({ color: 0xffd23a, toneMapped: false }),
+  shield: new THREE.MeshBasicMaterial({ color: 0x7dffb0, toneMapped: false }),
   cable: new THREE.MeshBasicMaterial({ color: 0xffe14d, toneMapped: false }),
   shadow: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }),
   vent: new THREE.MeshToonMaterial({ color: 0x6d6880, gradientMap: toonGrad }),
@@ -245,11 +263,13 @@ const geos = {
   coin: new THREE.CylinderGeometry(0.32, 0.32, 0.08, 16).rotateX(Math.PI / 2),
   boost: new THREE.OctahedronGeometry(0.42),
   boostRing: new THREE.TorusGeometry(0.62, 0.05, 8, 24),
+  magnet: new THREE.TorusGeometry(0.38, 0.12, 8, 18, Math.PI * 1.25),
+  doubleGem: new THREE.OctahedronGeometry(0.46),
+  shieldOrb: new THREE.IcosahedronGeometry(0.44, 0),
   vent: new THREE.BoxGeometry(0.6, 0.5, 0.6),
   sign: new THREE.PlaneGeometry(1, 1),
   cable: new THREE.CylinderGeometry(0.05, 0.05, 1, 6),
   finishBanner: new THREE.PlaneGeometry(9.2, 1.7),
-  // Merged static multi-part geometries (drastically cuts draw calls)
   tankLegs: mergeParts([
     [-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6],
   ].map(([lx, lz]) => ({ geo: unitBoxGeo, p: [lx, 0.6, lz], s: [0.14, 1.2, 0.14] }))),
@@ -266,18 +286,17 @@ const geos = {
     { geo: unitBoxGeo, p: [4.7, 2.1, 0], s: [0.2, 4.2, 0.2] },
     { geo: unitBoxGeo, p: [0, 4.1, 0], s: [9.6, 0.2, 0.2] },
   ]),
-  zipChevrons: mergeParts([0, 1, 2].flatMap((i) => [-1, 1].map((s) => ({
-    geo: chevGeo, p: [s * 0.35, 0.02, 3 + i * 2.2], r: [0, s * 0.6, 0],
+  // Longer 5-chevron telegraph (13+ m warning before zip-line gap)
+  zipChevrons: mergeParts([0, 1, 2, 3, 4].flatMap((i) => [-1, 1].map((s) => ({
+    geo: chevGeo, p: [s * 0.38, 0.02, 2.6 + i * 2.5], r: [0, s * 0.6, 0],
   })))),
 };
 poleGeo.dispose();
 chevGeo.dispose();
 
-// Pre-allocated shared rooftop building geometries (eliminates mid-run BoxGeometry allocs/disposals).
 const ROOF_BLD_H = 90;
 const roofPresets = [45, 65, 85].map((len) => ({ len, geo: buildingGeometry(ROOF_W, ROOF_BLD_H, len) }));
 
-// Pre-allocated shared city building presets.
 const cityPresets = [
   [10, 80, 10], [14, 95, 12], [8, 70, 14],
   [16, 110, 14], [12, 85, 10], [18, 120, 16],
@@ -294,18 +313,52 @@ for (const tex of winTextures) {
   }
 }
 
-const NEON = ['#ff3d8b', '#3ff0ff', '#ffe14d', '#ff8a3d', '#9dff5a', '#b18cff'];
-const signMats = ['ラーメン', '配達', 'カラオケ', 'ゲーム', '寿司', '東京', 'カフェ', '24H', '居酒屋', 'ネオン'].map((w, i) => {
-  const map = makeSignTexture(w, NEON[i % NEON.length]);
+// Bilingual Tokyo signage (Japanese + crisp English subtitles)
+const NEON_SIGNS = [
+  ['ラーメン', 'RAMEN', '#ff3d8b'],
+  ['配達', 'DELIVERY', '#3ff0ff'],
+  ['カラオケ', 'KARAOKE', '#ffe14d'],
+  ['ゲーム', 'ARCADE', '#ff8a3d'],
+  ['寿司', 'SUSHI', '#9dff5a'],
+  ['東京', 'TOKYO', '#b18cff'],
+  ['カフェ', 'CAFE', '#3ff0ff'],
+  ['24H', 'OPEN 24H', '#ffe14d'],
+  ['居酒屋', 'IZAKAYA', '#ff3d8b'],
+  ['ネオン', 'NEON', '#b18cff'],
+];
+const signTextures = NEON_SIGNS.map(([jp, en, col]) => makeSignTexture(jp, en, col));
+const signMats = signTextures.map((map) => {
   const m = new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false, side: THREE.DoubleSide });
   m.userData.aspect = map.userData.aspect;
   return m;
 });
-const bannerMats = [['ラーメン', '#ff3d8b'], ['カラオケ', '#3ff0ff'], ['SALE', '#ffe14d'], ['ゲーム', '#9dff5a']]
-  .map(([t, c]) => new THREE.MeshBasicMaterial({ map: makeBannerTexture(t, c), toneMapped: false }));
-const finishMat = new THREE.MeshBasicMaterial({
-  map: makeBannerTexture('配達  DELIVERY', '#ffe14d', 1024, 192, 110), toneMapped: false, side: THREE.DoubleSide,
-});
+
+const BANNERS = [
+  ['ラーメン', 'RAMEN', '#ff3d8b'],
+  ['カラオケ', 'KARAOKE', '#3ff0ff'],
+  ['セール', 'SALE', '#ffe14d'],
+  ['ゲーム', 'ARCADE', '#9dff5a'],
+];
+const bannerTextures = BANNERS.map(([jp, en, col]) => makeBannerTexture(jp, en, col, { slideTip: true }));
+const bannerMats = bannerTextures.map((map) => new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+
+const finishTex = makeBannerTexture('配達', 'DELIVERY', '#ffe14d', { w: 1024, h: 192, size: 78, slideTip: false });
+const finishMat = new THREE.MeshBasicMaterial({ map: finishTex, toneMapped: false, side: THREE.DoubleSide });
+
+// Re-bake bilingual canvas textures once Google Fonts finish loading Noto Sans JP
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => {
+    for (let i = 0; i < signTextures.length; i++) {
+      const [jp, en, col] = NEON_SIGNS[i];
+      redrawSignTexture(signTextures[i], jp, en, col);
+    }
+    for (let i = 0; i < bannerTextures.length; i++) {
+      const [jp, en, col] = BANNERS[i];
+      redrawBannerTexture(bannerTextures[i], jp, en, col, { slideTip: true });
+    }
+    redrawBannerTexture(finishTex, '配達', 'DELIVERY', '#ffe14d', { w: 1024, h: 192, size: 78, slideTip: false });
+  });
+}
 
 // ---------------------------------------------------------------- instanced city & coin pools
 const dummy = new THREE.Object3D();
@@ -313,7 +366,6 @@ const cityInsts = [];
 const cityDirty = [];
 const city = [];
 
-// 1 InstancedMesh for all coins (40-80 draw calls -> 1 draw call)
 const coinInst = new THREE.InstancedMesh(geos.coin, mats.coin, COIN_POOL);
 coinInst.frustumCulled = false;
 coinInst.matrixAutoUpdate = false;
@@ -341,13 +393,13 @@ function placeCityBuilding(b, dPos) {
   cityInsts[b.groupIdx].setMatrixAt(b.slot, dummy.matrix);
   cityDirty[b.groupIdx] = true;
 
-  if (near && Math.random() < 0.55) {
+  if (near && Math.random() < 0.6) {
     const m = pick(signMats);
     b.sign.material = m;
-    const w = 1.6;
+    const w = 1.9;
     b.sign.scale.set(w, w / m.userData.aspect, 1);
     b.sign.position.set(
-      x - b.side * (b.w / 2 + 0.6),
+      x - b.side * (b.w / 2 + 0.7),
       by + b.h / 2 - rand(3, 9),
       bz + rand(-b.dep / 3, b.dep / 3),
     );
@@ -406,9 +458,32 @@ function resetCity() {
   flushCityInstances();
 }
 
-// ---------------------------------------------------------------- player
-const courier = makeCourier();
-scene.add(courier.group);
+// ---------------------------------------------------------------- dynamic player courier
+let courier = null;
+function getCharDef(id) {
+  return avatarData.characters.find((c) => c.id === id) || avatarData.characters[0];
+}
+function getOutfitDef(id) {
+  return avatarData.outfits.find((o) => o.id === id) || avatarData.outfits[0];
+}
+
+function rebuildPlayerCourier() {
+  const p = store.load();
+  const ch = getCharDef(p.selectedChar);
+  const outfit = getOutfitDef(p.selectedOutfit);
+  const useOutfit = outfit.charId === ch.id ? outfit : getOutfitDef(ch.defaultOutfit);
+  const colors = { ...ch.palette, ...useOutfit.palette };
+  if (courier) scene.remove(courier.group);
+  courier = makeCourier(colors, {
+    hairStyle: ch.hairStyle,
+    accessory: ch.accessory,
+    badgeTop: ch.badgeTop,
+    badgeBottom: ch.badgeBottom,
+  });
+  scene.add(courier.group);
+  renderer.compile(scene, camera);
+}
+
 const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 16), mats.shadow);
 shadow.rotation.x = -Math.PI / 2;
 scene.add(shadow);
@@ -416,12 +491,18 @@ scene.add(shadow);
 // ---------------------------------------------------------------- state
 const state = {
   mode: 'menu', prevMode: null, level: DEMO, dist: 0, speed: 0, elapsed: 0,
-  lane: 1, x: 0, y: 0, vy: 0, grounded: true, coyote: 0, slideT: 0, slideQueued: false,
-  boostT: 0, zip: null, falling: false, coins: 0, coinsTotal: 0, endT: 0, outcome: null,
-  order: null, anim: 0, shake: 0, cd: 0, goHideT: 0, hintT: 0, seen: new Set(), timeOfDay: 0.3,
+  lane: 1, x: 0, y: 0, vy: 0, grounded: true, coyote: 0, jumpBufT: 0,
+  slideT: 0, slideQueued: false,
+  boostT: 0, magnetT: 0, doubleT: 0,
+  shieldCharges: 0, stumbleLeft: 0, invulnT: 0,
+  combo: 1, comboT: 0, nearMisses: 0,
+  zip: null, falling: false, coins: 0, coinsTotal: 0, endT: 0, outcome: null,
+  order: null, pendingLevel: null, pendingDaily: null,
+  anim: 0, shake: 0, cd: 0, goHideT: 0, hintT: 0, popT: 0, seen: new Set(), timeOfDay: 0.3,
+  shopCharId: 'ren',
 };
 let segments = [], obstacles = [], pickups = [], finishObj = null;
-let genD = 0, finishPlaced = false, nextBoostD = 0;
+let genD = 0, finishPlaced = false, nextBoostD = 0, nextPowerD = 0;
 
 // ---------------------------------------------------------------- world generation
 function addRoof(d0, len, opts = {}) {
@@ -429,7 +510,6 @@ function addRoof(d0, len, opts = {}) {
   const group = new THREE.Group();
   group.position.z = -(d0 + len / 2);
 
-  // Pick nearest shared preset and scale along Z (zero runtime allocations)
   let preset = roofPresets[0];
   for (const p of roofPresets) {
     if (Math.abs(p.len - len) < Math.abs(preset.len - len)) preset = p;
@@ -471,7 +551,8 @@ function addRoof(d0, len, opts = {}) {
   scene.add(group);
   segments.push({ type: 'roof', d0, d1, group });
   genD = d1;
-  if (!opts.empty) populate(d0 + 12, opts.finish ? state.level.distance - 22 : d1 - 10);
+  const endMargin = Math.max(12, (state.level.s1 || 14) * 0.95);
+  if (!opts.empty) populate(d0 + 14, opts.finish ? state.level.distance - 24 : d1 - endMargin);
   if (opts.finish) addFinish(state.level.distance);
 }
 
@@ -493,13 +574,11 @@ function addZip(d0, len, lane) {
   cable.position.copy(a).add(b).multiplyScalar(0.5);
   cable.quaternion.setFromUnitVectors(upVec, b.clone().sub(a).normalize());
   group.add(cable);
-  // Gantries at both ends (each merged: 6 draw calls -> 2)
   for (const dz of [d0 - 1.5, d1 + 1.5]) {
     const gantry = new THREE.Mesh(geos.zipGantry, mats.pole);
     gantry.position.set(0, 0, -dz);
     group.add(gantry);
   }
-  // Yellow chevrons on the roof merged into 1 draw call (6 -> 1)
   const chevrons = new THREE.Mesh(geos.zipChevrons, mats.cable);
   chevrons.position.set(x, 0, -d0);
   group.add(chevrons);
@@ -526,7 +605,7 @@ function addFinish(d) {
   pad.position.y = 0.02;
   g.add(pad);
   freezeStatic(g);
-  const npc = makeCourier({ jacket: 0x3a7bd5, hair: 0xff7ab8, band: 0xff3d8b }, { isNpc: true });
+  const npc = makeCourier({ jacket: '#3a7bd5', hair: '#ff7ab8', band: '#ff3d8b' }, { isNpc: true, hairStyle: 'bob', accessory: 'visor' });
   npc.group.position.set(0, 0, -9);
   npc.group.rotation.y = Math.PI;
   g.add(npc.group);
@@ -537,19 +616,26 @@ function addFinish(d) {
 function populate(from, to) {
   if (state.level.demo) return;
   const L = state.level;
+  const diff = L.diff || DIFFICULTIES.medium;
   let d = from + rand(0, 4);
   while (d < to) {
     placePattern(d);
-    d += rand(L.spacing[0], L.spacing[1]);
+    const estSpd = Math.max(L.s0, state.speed || L.s0) * (state.boostT > 0 ? 1.35 : 1);
+    const minSec = state.boostT > 0 ? diff.minSpaceBoost : diff.minSpace;
+    const rawStep = rand(L.spacing[0], L.spacing[1]);
+    d += Math.max(rawStep, estSpd * minSec);
   }
 }
 
 function placePattern(d) {
   const L = state.level;
+  const diff = L.diff || DIFFICULTIES.medium;
   const pool = ['single', 'single', 'single', 'pair'];
   if (L.id === 1) pool.push('rowLow');
   if (L.id >= 2) pool.push('pair', 'rowLow', 'rowHigh');
-  if (L.id >= 3) pool.push('mixed', 'pair', 'mixed');
+  if (L.id >= diff.mixedFrom && Math.random() < diff.mixedChance) {
+    pool.push('mixed', 'mixed');
+  }
   const kind = pick(pool);
   const lanes = [0, 1, 2].sort(() => Math.random() - 0.5);
   let placed;
@@ -562,13 +648,18 @@ function placePattern(d) {
 
   const used = new Set(placed.map((p) => p[0]));
   const free = [0, 1, 2].filter((l) => !used.has(l));
+  const boostStep = L.daily && L.daily.mod.boostBonus ? 38 : 60;
   if (free.length) {
     const ln = pick(free);
     if (d >= nextBoostD) {
       addPickup(d, ln, 1.0, 'boost');
-      nextBoostD = d + rand(55, 80);
+      nextBoostD = d + rand(boostStep, boostStep + 22);
+    } else if (d >= nextPowerD) {
+      addPickup(d, ln, 1.05, pick(['magnet', 'double', 'shield']));
+      nextPowerD = d + rand(95, 140);
     } else {
-      for (let k = d - 6; k <= d + 4; k += 2) addPickup(k, ln, 0.9, 'coin');
+      const coinStep = L.daily && L.daily.mod.id === 'coin-rain' ? 1.5 : 2;
+      for (let k = d - 6; k <= d + 4; k += coinStep) addPickup(k, ln, 0.9, 'coin');
     }
   } else if (kind === 'rowLow') {
     const ln = randInt(0, 2);
@@ -611,7 +702,7 @@ function addObstacle(d, lane, type) {
   mesh.position.set(x, 0, -d);
   freezeStatic(mesh);
   scene.add(mesh);
-  obstacles.push({ d, x, lane, type, mesh, ...hit });
+  obstacles.push({ d, x, lane, type, mesh, nearAwarded: false, ...hit });
 }
 
 function releaseCoinSlot(slot) {
@@ -636,11 +727,29 @@ function addPickup(d, lane, y, type) {
     pickups.push({ d, x, y, type, slot, mesh: null, taken: false });
   } else {
     const mesh = new THREE.Group();
-    mesh.add(new THREE.Mesh(geos.boost, mats.boost));
-    mesh.add(new THREE.Mesh(geos.boostRing, mats.boost));
-    const glow = new THREE.Sprite(boostGlowMat);
-    glow.scale.set(2.3, 2.3, 1);
-    mesh.add(glow);
+    if (type === 'boost') {
+      mesh.add(new THREE.Mesh(geos.boost, mats.boost));
+      mesh.add(new THREE.Mesh(geos.boostRing, mats.boost));
+      const glow = new THREE.Sprite(boostGlowMat);
+      glow.scale.set(2.3, 2.3, 1);
+      mesh.add(glow);
+    } else if (type === 'magnet') {
+      mesh.add(new THREE.Mesh(geos.magnet, mats.magnet));
+      const glow = new THREE.Sprite(magnetGlowMat);
+      glow.scale.set(2.1, 2.1, 1);
+      mesh.add(glow);
+    } else if (type === 'double') {
+      mesh.add(new THREE.Mesh(geos.doubleGem, mats.double));
+      mesh.add(new THREE.Mesh(geos.boostRing, mats.double));
+      const glow = new THREE.Sprite(doubleGlowMat);
+      glow.scale.set(2.1, 2.1, 1);
+      mesh.add(glow);
+    } else if (type === 'shield') {
+      mesh.add(new THREE.Mesh(geos.shieldOrb, mats.shield));
+      const glow = new THREE.Sprite(shieldGlowMat);
+      glow.scale.set(2.2, 2.2, 1);
+      mesh.add(glow);
+    }
     mesh.position.set(x, y, -d);
     scene.add(mesh);
     pickups.push({ d, x, y, type, slot: -1, mesh, taken: false });
@@ -703,31 +812,55 @@ function clearWorld() {
 }
 
 function groundAt(d) {
-  for (const s of segments) if (s.type === 'roof' && d >= s.d0 - 0.3 && d <= s.d1 + 0.3) return 0;
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i];
+    if (s.type === 'roof' && d >= s.d0 - 0.3 && d <= s.d1 + 0.3) return 0;
+  }
   return null;
 }
 function zipAt(d) {
-  for (const s of segments) if (s.type === 'zip' && d >= s.d0 - 0.5 && d <= s.d1) return s;
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i];
+    if (s.type === 'zip' && d >= s.d0 - 0.6 && d <= s.d1) return s;
+  }
   return null;
 }
 
 function resetRun(level) {
   clearWorld();
+  const diff = level.diff || DIFFICULTIES.medium;
   Object.assign(state, {
     level, dist: 0, speed: level.s0, elapsed: 0, lane: 1, x: 0, y: 0, vy: 0, grounded: true,
-    coyote: 0, slideT: 0, slideQueued: false, boostT: 0, zip: null, falling: false,
-    coins: 0, coinsTotal: 0, endT: 0, outcome: null, shake: 0, hintT: 0, goHideT: 0,
+    coyote: 0, jumpBufT: 0, slideT: 0, slideQueued: false,
+    boostT: 0, magnetT: level.daily ? level.daily.mod.magnetStart : 0, doubleT: 0,
+    shieldCharges: level.demo ? 0 : diff.freeShield,
+    stumbleLeft: level.demo ? 0 : diff.stumbleBuffer,
+    invulnT: 0, combo: 1, comboT: 0, nearMisses: 0,
+    zip: null, falling: false,
+    coins: 0, coinsTotal: 0, endT: 0, outcome: null, shake: 0, hintT: 0, popT: 0, goHideT: 0,
   });
   nextBoostD = 45;
+  nextPowerD = 90;
   finishPlaced = false;
   lastTodP = -1;
   addRoof(-25, 70, { empty: true });
   ensureGenerated();
   resetCity();
   courier.group.rotation.set(0, 0, 0);
+  courier.group.visible = true;
+  if (courier.shield) courier.shield.visible = state.shieldCharges > 0;
 }
 
 // ---------------------------------------------------------------- input
+function doJump() {
+  state.vy = JUMP_V;
+  state.grounded = false;
+  state.coyote = 0;
+  state.jumpBufT = 0;
+  state.slideT = 0;
+  sfx.jump();
+}
+
 function act(a) {
   if (state.mode !== 'run') return;
   if (state.falling) return;
@@ -737,13 +870,8 @@ function act(a) {
     if (nl !== state.lane) state.lane = nl;
   } else if (a === 'jump') {
     if (state.zip) return;
-    if (state.grounded || state.coyote > 0) {
-      state.vy = JUMP_V;
-      state.grounded = false;
-      state.coyote = 0;
-      state.slideT = 0;
-      sfx.jump();
-    }
+    if (state.grounded || state.coyote > 0) doJump();
+    else state.jumpBufT = JUMP_BUFFER;
   } else if (a === 'slide') {
     if (state.zip) return;
     if (state.grounded) {
@@ -797,21 +925,47 @@ function show(id) {
 }
 function hideScreens() { show(null); }
 
-const store = {
-  load() {
-    try { return JSON.parse(localStorage.getItem('rr-progress')) || { unlocked: 1, stars: {} }; } catch { return { unlocked: 1, stars: {} }; }
-  },
-  save(p) { localStorage.setItem('rr-progress', JSON.stringify(p)); },
-};
-
 function starsHtml(n, total = 5) {
   let s = '';
   for (let i = 0; i < total; i++) s += i < n ? '★' : '<span class="off">★</span>';
   return s;
 }
 
+function syncWallets() {
+  const p = store.load();
+  $('title-coins').textContent = String(p.coins);
+  $('levels-coins').textContent = String(p.coins);
+  $('shop-coins').textContent = String(p.coins);
+  const st = $('title-streak');
+  if (p.streak.count > 0) {
+    st.textContent = `🔥 ${p.streak.count} day streak`;
+    st.hidden = false;
+  } else {
+    st.hidden = true;
+  }
+}
+
+function showPop(text) {
+  const el = $('hud-pop');
+  el.textContent = text;
+  el.hidden = false;
+  el.style.animation = 'none';
+  void el.offsetWidth;
+  el.style.animation = '';
+  state.popT = 0.78;
+}
+
 function renderLevels() {
   const prog = store.load();
+  syncWallets();
+  const daily = getDailyChallenge(todayKey());
+  const dailyDone = prog.dailyDoneDay === daily.dateStr;
+  $('daily-title').textContent = `${daily.district} (${daily.jp}) · ${daily.mod.label}`;
+  $('daily-desc').textContent = dailyDone
+    ? `Completed today · +${daily.bonusCoins} bonus banked`
+    : `${daily.mod.desc} · +${daily.bonusCoins} bonus coins`;
+  $('btn-daily').textContent = dailyDone ? 'Replay' : 'Play daily';
+
   const grid = $('level-grid');
   grid.innerHTML = '';
   for (const L of LEVELS) {
@@ -821,34 +975,154 @@ function renderLevels() {
     b.disabled = locked;
     b.innerHTML = `<span class="num">District ${L.id}</span><span class="jp">${L.jp}</span><span class="name">${L.district}</span>
       <span class="lvstars">${starsHtml(prog.stars[L.id] || 0)}</span>
-      <span class="meta">${locked ? `Deliver in district ${L.id - 1} to unlock` : `${L.distance} m · ${L.time}s before dark`}</span>`;
-    b.addEventListener('click', () => openOrder(L));
+      <span class="meta">${locked ? `Deliver in district ${L.id - 1} to unlock` : `${L.distance} m · ${L.time}s base`}</span>`;
+    b.addEventListener('click', () => openOrder(L, null));
     grid.appendChild(b);
   }
+
+  // Compact local personal-best summary strip
+  const entries = Object.entries(prog.best);
+  const strip = $('best-strip');
+  if (entries.length) {
+    entries.sort((a, b) => (b[1].coins || 0) - (a[1].coins || 0));
+    const [key, rec] = entries[0];
+    const [idStr, diffId] = key.split('-');
+    const lv = LEVELS[parseInt(idStr, 10) - 1];
+    strip.textContent = lv
+      ? `Personal best: ${lv.district} (${diffId}) — ${rec.timeLeft.toFixed(1)}s left · ${rec.coins} coins`
+      : '';
+  } else {
+    strip.textContent = 'Finish any district to record your personal best.';
+  }
+
   show('screen-levels');
   const first = grid.querySelector('.level-card:not(:disabled)');
   if (first && !isTouch) first.focus();
 }
 
+function renderShop() {
+  const prog = store.load();
+  syncWallets();
+  if (!avatarData.characters.some((c) => c.id === state.shopCharId)) {
+    state.shopCharId = prog.selectedChar;
+  }
+
+  const cGrid = $('char-grid');
+  cGrid.innerHTML = '';
+  for (const ch of avatarData.characters) {
+    const owned = prog.ownedChars.includes(ch.id);
+    const active = prog.selectedChar === ch.id;
+    const viewing = state.shopCharId === ch.id;
+    const card = document.createElement('button');
+    card.className = `char-card${active ? ' selected' : viewing ? ' viewing' : ''}`;
+    card.innerHTML = `<img src="${ch.portrait}" alt="${ch.name}" loading="lazy" width="96" height="96" />
+      <b>${ch.name}</b>
+      <small>${ch.city} · ${ch.role}</small>
+      <span class="char-status ${owned ? 'owned' : 'price'}">${active ? 'Equipped' : owned ? 'Equip' : `${ch.unlock.cost} coins`}</span>`;
+    card.addEventListener('click', () => {
+      state.shopCharId = ch.id;
+      if (owned) {
+        store.update((s) => {
+          s.selectedChar = ch.id;
+          const curOut = getOutfitDef(s.selectedOutfit);
+          if (curOut.charId !== ch.id) s.selectedOutfit = ch.defaultOutfit;
+        });
+        rebuildPlayerCourier();
+        sfx.coin();
+      } else if (prog.coins >= ch.unlock.cost) {
+        store.update((s) => {
+          s.coins -= ch.unlock.cost;
+          s.ownedChars.push(ch.id);
+          s.selectedChar = ch.id;
+          s.selectedOutfit = ch.defaultOutfit;
+        });
+        rebuildPlayerCourier();
+        sfx.purchase();
+      } else {
+        sfx.lose();
+      }
+      renderShop();
+    });
+    cGrid.appendChild(card);
+  }
+
+  const viewChar = getCharDef(state.shopCharId);
+  $('outfit-char-name').textContent = viewChar.name;
+  const oGrid = $('outfit-grid');
+  oGrid.innerHTML = '';
+  const outfits = avatarData.outfits.filter((o) => o.charId === viewChar.id);
+  for (const o of outfits) {
+    const owned = prog.ownedOutfits.includes(o.id);
+    const charOwned = prog.ownedChars.includes(viewChar.id);
+    const active = prog.selectedOutfit === o.id && prog.selectedChar === viewChar.id;
+    const card = document.createElement('button');
+    card.className = `outfit-card${active ? ' selected' : ''}`;
+    card.innerHTML = `<div><b>${o.name}</b><br><small class="${owned ? 'owned' : 'price'}">${active ? 'Equipped' : owned ? (charOwned ? 'Equip' : 'Unlock courier') : `${o.unlock.cost} coins`}</small></div>
+      <span class="swatches"><i style="background:${o.palette.jacket}"></i><i style="background:${o.palette.bag}"></i><i style="background:${o.palette.band}"></i></span>`;
+    card.addEventListener('click', () => {
+      if (!charOwned) { sfx.lose(); return; }
+      if (owned) {
+        store.update((s) => {
+          s.selectedChar = viewChar.id;
+          s.selectedOutfit = o.id;
+        });
+        rebuildPlayerCourier();
+        sfx.coin();
+      } else if (prog.coins >= o.unlock.cost) {
+        store.update((s) => {
+          s.coins -= o.unlock.cost;
+          s.ownedOutfits.push(o.id);
+          s.selectedChar = viewChar.id;
+          s.selectedOutfit = o.id;
+        });
+        rebuildPlayerCourier();
+        sfx.purchase();
+      } else {
+        sfx.lose();
+      }
+      renderShop();
+    });
+    oGrid.appendChild(card);
+  }
+
+  show('screen-shop');
+}
+
 let orderToken = 0;
-async function openOrder(level) {
+function syncDiffPicker() {
+  const diffId = store.load().difficulty;
+  document.querySelectorAll('.diff-btn').forEach((btn) => {
+    btn.toggleAttribute('data-active', btn.dataset.diff === diffId);
+  });
+  if (state.pendingBaseLevel) {
+    state.pendingLevel = getLevelConfig(state.pendingBaseLevel, diffId, state.pendingDaily);
+    $('order-dist').textContent = `${state.pendingLevel.distance} m`;
+    $('order-time').textContent = `${state.pendingLevel.time} s`;
+  }
+}
+
+async function openOrder(level, daily = null) {
   sfx.unlock();
-  state.pendingLevel = level;
+  sfx.setDucked(true);
+  state.pendingBaseLevel = level;
+  state.pendingDaily = daily;
+  state.pendingLevel = getLevelConfig(level, store.load().difficulty, daily);
+  $('order-tag').textContent = daily ? `Daily · ${daily.mod.label}` : `District ${level.id}`;
   $('btn-start').disabled = true;
   $('order-loading').hidden = false;
   $('order-body').hidden = true;
   $('order-source').textContent = '';
+  syncDiffPicker();
   show('screen-order');
   const tok = ++orderToken;
-  const order = await getOrder(level);
+  const order = await getOrder(state.pendingLevel);
   if (tok !== orderToken) return;
   state.order = order;
   $('order-customer').textContent = order.customer;
   $('order-item').textContent = order.item;
   $('order-note').textContent = `“${order.note}”`;
   $('order-address').textContent = order.address;
-  $('order-dist').textContent = `${level.distance} m`;
-  $('order-time').textContent = `${level.time} s`;
+  syncDiffPicker();
   $('order-source').textContent = order.source === 'ai' ? 'Written by Gemini' : 'Offline customer';
   $('order-source').className = `source ${order.source === 'ai' ? 'ai' : ''}`;
   $('order-loading').hidden = true;
@@ -859,12 +1133,14 @@ async function openOrder(level) {
 
 function startLevel(level) {
   hideScreens();
+  sfx.setDucked(false);
   resetRun(level);
   $('hud').hidden = false;
   $('countdown').hidden = true;
+  $('hud-pop').hidden = true;
   state.goHideT = 0;
   $('hud-district').textContent = level.district;
-  $('hud-levelno').textContent = `District ${level.id}`;
+  $('hud-levelno').textContent = `District ${level.id} · ${(level.diff || DIFFICULTIES.medium).label}`;
   hudCache = {};
   state.mode = 'countdown';
   state.cd = 3.0;
@@ -875,21 +1151,27 @@ function startLevel(level) {
 function startDemo() {
   $('hud').hidden = true;
   $('countdown').hidden = true;
+  $('hud-pop').hidden = true;
   state.goHideT = 0;
   state.mode = 'menu';
+  sfx.setDucked(true);
   resetRun(DEMO);
+  syncWallets();
 }
 
 function pauseGame() {
   if (state.mode !== 'run' && state.mode !== 'countdown') return;
   state.prevMode = state.mode;
   state.mode = 'paused';
+  sfx.setDucked(true);
+  syncMusicToggle();
   show('screen-pause');
   if (!isTouch) $('btn-resume').focus();
 }
 function resumeGame() {
   if (state.mode !== 'paused') return;
   hideScreens();
+  sfx.setDucked(false);
   state.mode = state.prevMode || 'run';
   last = performance.now();
 }
@@ -906,6 +1188,9 @@ let hudCache = {};
 function setText(id, v) {
   if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; }
 }
+function setHidden(id, hide) {
+  if (hudCache[id] !== hide) { hudCache[id] = hide; $(id).hidden = hide; }
+}
 function updateHud() {
   const L = state.level;
   const d = Math.floor(Math.min(state.dist, L.distance));
@@ -917,26 +1202,71 @@ function updateHud() {
   const low = tl < 10;
   if (hudCache.low !== low) { hudCache.low = low; $('hud-time').classList.toggle('low', low); }
   setText('hud-coins', String(state.coins));
-  // pace: distance you'd cover by dark at base speed from here
+
   const base = L.s0 + (L.s1 - L.s0) * clamp(state.elapsed / L.time, 0, 1);
   const projected = state.dist + ((base + L.s1) / 2) * tl;
   const behind = projected < L.distance;
   if (hudCache.behind !== behind) {
     hudCache.behind = behind;
-    $('hud-pace').textContent = behind ? 'Behind: grab blue boosts' : 'On pace';
+    $('hud-pace').textContent = behind ? 'Behind: grab boosts' : 'On pace';
     $('hud-pace').classList.toggle('behind', behind);
   }
-  const boosting = state.boostT > 0;
-  if (hudCache.boost !== boosting) { hudCache.boost = boosting; $('hud-boost').hidden = !boosting; }
+
+  setHidden('hud-combo', state.combo <= 1);
+  if (state.combo > 1) setText('hud-combo', `×${state.combo}`);
+  setHidden('pu-shield', state.shieldCharges <= 0 && state.stumbleLeft <= 0);
+  if (state.shieldCharges > 0) setText('pu-shield', 'Shield');
+  else if (state.stumbleLeft > 0) setText('pu-shield', 'Grace');
+  setHidden('pu-magnet', state.magnetT <= 0);
+  setHidden('pu-double', state.doubleT <= 0);
+  setHidden('pu-boost', state.boostT <= 0);
 }
 
 // ---------------------------------------------------------------- update
+function bumpCombo() {
+  state.combo = Math.min(5, state.combo + 1);
+  state.comboT = 3.8;
+}
+
+function handleObstacleHit(obs) {
+  if (state.shieldCharges > 0) {
+    state.shieldCharges--;
+    state.invulnT = 1.9;
+    state.speed *= 0.72;
+    state.shake = 0.35;
+    state.combo = 1;
+    sfx.shieldBreak();
+    showPop('SHIELD SAVED!');
+    if (courier.shield) courier.shield.visible = false;
+    return false;
+  }
+  if (state.stumbleLeft > 0 && obs.type !== 'block') {
+    state.stumbleLeft--;
+    state.invulnT = 1.6;
+    state.speed *= 0.7;
+    state.shake = 0.3;
+    state.combo = 1;
+    sfx.shieldBreak();
+    showPop('STUMBLED!');
+    return false;
+  }
+  return true;
+}
+
 function updateRun(dt) {
   const L = state.level;
+  const diff = L.diff || DIFFICULTIES.medium;
   state.elapsed += dt;
   const base = L.s0 + (L.s1 - L.s0) * clamp(state.elapsed / L.time, 0, 1);
   let mult = 1;
   if (state.boostT > 0) { state.boostT -= dt; mult = 1.45; }
+  if (state.magnetT > 0) state.magnetT -= dt;
+  if (state.doubleT > 0) state.doubleT -= dt;
+  if (state.invulnT > 0) state.invulnT -= dt;
+  if (state.comboT > 0) {
+    state.comboT -= dt;
+    if (state.comboT <= 0) state.combo = 1;
+  }
   if (state.zip) mult = Math.max(mult, 1.3);
   state.speed += (base * mult - state.speed) * Math.min(1, dt * 3);
   if (state.falling) state.speed *= 1 - dt * 1.5;
@@ -944,8 +1274,9 @@ function updateRun(dt) {
 
   state.x += (LANES[state.lane] - state.x) * Math.min(1, dt * 16);
   if (state.slideT > 0) state.slideT -= dt;
+  if (state.jumpBufT > 0) state.jumpBufT -= dt;
 
-  // vertical movement, ground, zip lines
+  // Vertical movement, ground, jump buffer, zip lines
   const z = state.zip;
   if (z) {
     if (state.dist >= z.d1 + 0.5) {
@@ -964,20 +1295,23 @@ function updateRun(dt) {
     state.y += state.vy * dt;
     const ground = groundAt(state.dist);
     if (ground !== null && state.y <= 0 && state.y > -0.7 && !state.falling) {
-      if (!state.grounded && state.slideQueued) {
-        state.slideQueued = false;
-        state.slideT = SLIDE_TIME;
-        sfx.slide();
-      }
+      const wasAir = !state.grounded;
       state.grounded = true;
       state.y = 0;
       state.vy = 0;
       state.coyote = 0.12;
+      if (wasAir && state.jumpBufT > 0) {
+        doJump();
+      } else if (wasAir && state.slideQueued) {
+        state.slideQueued = false;
+        state.slideT = SLIDE_TIME;
+        sfx.slide();
+      }
     } else {
       state.grounded = false;
       state.coyote -= dt;
       const zs = zipAt(state.dist);
-      if (zs && !state.falling && Math.abs(state.x - zs.x) < 0.9 && state.y > -1.2) {
+      if (zs && !state.falling && Math.abs(state.x - zs.x) < diff.zipGrab && state.y > -1.3) {
         state.zip = zs;
         sfx.zip();
       } else if (state.y < -0.7 && !state.falling) {
@@ -988,39 +1322,62 @@ function updateRun(dt) {
     }
   }
 
-  // obstacles (sorted by d: break early past lookahead)
+  // Obstacles (forgiving hitboxes + near-miss bonus + sorted early-exit)
   if (!state.falling) {
     const ph = state.slideT > 0 ? 0.85 : 1.75;
     for (let i = 0; i < obstacles.length; i++) {
       const o = obstacles[i];
       if (o.d > state.dist + 10) break;
-      if (Math.abs(o.d - state.dist) > o.depth / 2 + 0.25) continue;
-      if (Math.abs(o.x - state.x) > o.halfW + 0.3) continue;
-      if (state.y + ph <= o.y0 || state.y >= o.y1) continue;
-      return crash();
+      const dd = Math.abs(o.d - state.dist);
+      const dx = Math.abs(o.x - state.x);
+      if (dd <= o.depth / 2 + 0.12 && dx <= o.halfW + 0.18 && state.y + ph > o.y0 && state.y < o.y1) {
+        if (state.invulnT <= 0 && handleObstacleHit(o)) return crash();
+      } else if (!o.nearAwarded && o.d < state.dist - 0.3 && dd < 2.2) {
+        // Near-miss reward when passing very close horizontally or clearing right above/below
+        if (dx < o.halfW + 0.72 && state.y + ph > o.y0 - 0.15 && state.y < o.y1 + 0.45) {
+          o.nearAwarded = true;
+          const bonus = 5 * state.combo;
+          state.coins += bonus;
+          state.nearMisses++;
+          bumpCombo();
+          sfx.nearMiss();
+          showPop(`+${bonus} NEAR MISS`);
+        }
+      }
     }
   }
 
-  // pickups (break early past lookahead)
+  // Pickups (Magnet NEVER mutates p.d so sorted early-exit remains exact!)
   const cyP = state.y + (state.slideT > 0 ? 0.4 : 0.9);
+  const magActive = state.magnetT > 0;
   for (let i = 0; i < pickups.length; i++) {
     const p = pickups[i];
     if (p.d > state.dist + 10) break;
     if (p.taken) continue;
-    if (Math.abs(p.d - state.dist) > 0.9 || Math.abs(p.x - state.x) > 0.95 || Math.abs(p.y - cyP) > 1.2) continue;
+    const hitMag = magActive && p.type === 'coin' && Math.abs(p.d - state.dist) < 5.5;
+    const hitNormal = Math.abs(p.d - state.dist) <= 0.95 && Math.abs(p.x - state.x) <= 0.95 && Math.abs(p.y - cyP) <= 1.25;
+    if (!hitMag && !hitNormal) continue;
     p.taken = true;
     if (p.type === 'coin') {
       releaseCoinSlot(p.slot);
-      state.coins++;
+      const val = (state.doubleT > 0 ? 2 : 1) * (state.combo >= 4 ? 2 : 1);
+      state.coins += val;
+      if (state.comboT <= 1.8) bumpCombo(); else state.comboT = 3.8;
       sfx.coin();
     } else {
       scene.remove(p.mesh);
-      state.boostT = 3;
-      sfx.boost();
+      if (p.type === 'boost') { state.boostT = 3; sfx.boost(); showPop('BOOST!'); }
+      else if (p.type === 'magnet') { state.magnetT = 7; sfx.magnet(); showPop('MAGNET!'); }
+      else if (p.type === 'double') { state.doubleT = 8; sfx.doubleCoins(); showPop('2× COINS!'); }
+      else if (p.type === 'shield') {
+        state.shieldCharges = 1;
+        if (courier.shield) courier.shield.visible = true;
+        sfx.magnet();
+        showPop('SHIELD ON');
+      }
     }
   }
 
-  // first-level tutorial hints
   if (L.id === 1 || L.id === 2) tutorialHints();
 
   if (state.dist >= L.distance) return winRun();
@@ -1036,12 +1393,13 @@ const HINTS = {
   low: ['Jump over AC units', 'Swipe up to jump over AC units'],
   high: ['Slide under neon signs', 'Swipe down to slide under signs'],
   block: ['Water tanks: change lane', 'Water tanks: swipe to change lane'],
-  zip: ['Zip line: get in the lane with the yellow cable', 'Zip line: get in the yellow cable lane'],
+  zip: ['Zip line: get in the yellow cable lane', 'Zip line: get in the yellow cable lane'],
   gap: ['Jump across the gap', 'Swipe up to jump the gap'],
 };
 function tutorialHints() {
   const t = isTouch ? 1 : 0;
-  for (const o of obstacles) {
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
     const ahead = o.d - state.dist;
     if (ahead > 0 && ahead < 26 && !state.seen.has(o.type)) {
       state.seen.add(o.type);
@@ -1049,7 +1407,8 @@ function tutorialHints() {
       return;
     }
   }
-  for (const s of segments) {
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i];
     const ahead = s.d0 - state.dist;
     if (s.type !== 'roof' && ahead > 0 && ahead < 26 && !state.seen.has(s.type)) {
       state.seen.add(s.type);
@@ -1108,18 +1467,21 @@ function crash() {
   state.endT = 0;
   state.shake = 0.6;
   state.speed = 0;
+  sfx.setDucked(true);
   sfx.crash();
 }
 function winRun() {
   state.mode = 'ending';
   state.outcome = 'delivered';
   state.endT = 0;
+  sfx.setDucked(true);
   sfx.win();
 }
 function endRun(outcome) {
   state.mode = 'ending';
   state.outcome = outcome;
   state.endT = 0;
+  sfx.setDucked(true);
   if (outcome === 'late') sfx.lose();
 }
 
@@ -1147,33 +1509,74 @@ async function showResult() {
   state.mode = 'result';
   $('hud').hidden = true;
   $('countdown').hidden = true;
+  $('hud-pop').hidden = true;
   state.goHideT = 0;
   const L = state.level;
+  const diff = L.diff || DIFFICULTIES.medium;
   const o = state.outcome;
   const timeLeft = Math.max(0, L.time - state.elapsed);
   let stars = 0;
+  let banked = Math.round(state.coins * diff.coinMult);
+  let bonusText = '';
+
   if (o === 'delivered') {
-    stars = 3;
-    if (timeLeft >= L.time * 0.1) stars++;
-    if (state.coinsTotal > 0 && state.coins / state.coinsTotal >= 0.5) stars++;
-    const prog = store.load();
-    prog.unlocked = Math.max(prog.unlocked, Math.min(LEVELS.length, L.id + 1));
-    prog.stars[L.id] = Math.max(prog.stars[L.id] || 0, stars);
-    store.save(prog);
+    stars = Math.min(diff.maxStars, 2 + (diff.id !== 'easy' ? 1 : 0));
+    if (timeLeft >= L.time * 0.1) stars = Math.min(diff.maxStars, stars + 1);
+    if (state.coinsTotal > 0 && state.coins / state.coinsTotal >= 0.45) stars = Math.min(diff.maxStars, stars + 1);
+
+    const today = todayKey();
+    const yest = yesterdayKey();
+    store.update((prog) => {
+      prog.unlocked = Math.max(prog.unlocked, Math.min(LEVELS.length, L.id + 1));
+      prog.stars[L.id] = Math.max(prog.stars[L.id] || 0, stars);
+      if (L.daily) {
+        const mult = L.daily.mod.coinMult || 1;
+        banked = Math.round(banked * mult);
+        if (prog.dailyDoneDay !== today) {
+          banked += L.daily.bonusCoins;
+          prog.dailyDoneDay = today;
+          prog.streak.count = prog.streak.lastDay === yest ? prog.streak.count + 1 : 1;
+          prog.streak.lastDay = today;
+          bonusText = `Daily complete! +${L.daily.bonusCoins} coins · 🔥 ${prog.streak.count} day streak`;
+        }
+      }
+      const bKey = `${L.id}-${diff.id}`;
+      const prev = prog.best[bKey];
+      if (!prev || timeLeft > prev.timeLeft || banked > prev.coins) {
+        prog.best[bKey] = {
+          timeLeft: prev ? Math.max(prev.timeLeft, timeLeft) : timeLeft,
+          coins: prev ? Math.max(prev.coins, banked) : banked,
+          stars: prev ? Math.max(prev.stars, stars) : stars,
+        };
+      }
+      prog.coins += banked;
+    });
+    if (!bonusText && state.nearMisses > 0) {
+      bonusText = `${diff.label} ×${diff.coinMult} · ${state.nearMisses} near-miss bonus(es)!`;
+    }
+  } else {
+    // Players still keep half their collected coins on failed runs so progress feels rewarding!
+    banked = Math.round(state.coins * 0.5);
+    if (banked > 0) store.update((prog) => { prog.coins += banked; });
   }
+
   const titles = {
-    delivered: ['Delivered', L.id === LEVELS.length ? 'Tokyo is yours' : 'Package delivered!'],
+    delivered: ['Delivered', L.id === LEVELS.length ? 'Tokyo is yours!' : 'Package delivered!'],
     crashed: ['Run over', 'Wiped out'],
     fell: ['Run over', 'Missed the jump'],
     late: ['Run over', 'Too late. It got dark.'],
   };
-  $('result-kicker').textContent = titles[o][0];
+  $('result-kicker').textContent = `${titles[o][0]} · ${diff.label}`;
   $('result-title').textContent = titles[o][1];
-  $('result-stars').innerHTML = o === 'delivered' ? starsHtml(stars) : '';
+  $('result-stars').innerHTML = o === 'delivered' ? starsHtml(stars, diff.maxStars) : '';
   $('res-dist').textContent = `${Math.floor(Math.min(state.dist, L.distance))} m`;
   $('res-time').textContent = o === 'delivered' ? `${timeLeft.toFixed(1)} s` : '—';
-  $('res-coins').textContent = `${state.coins} / ${state.coinsTotal}`;
-  $('btn-next').hidden = !(o === 'delivered' && L.id < LEVELS.length);
+  $('res-coins').textContent = `+${banked}`;
+  const bEl = $('res-bonus');
+  bEl.hidden = !bonusText;
+  bEl.textContent = bonusText;
+
+  $('btn-next').hidden = !(o === 'delivered' && L.id < LEVELS.length && !L.daily);
   $('review-name').textContent = state.order ? state.order.customer : 'Customer';
   $('review-source').textContent = '';
   $('review-text').textContent = 'Customer is typing…';
@@ -1197,8 +1600,11 @@ const camPos = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 function updateVisuals(dt) {
   const z = -state.dist;
-  // courier
   courier.group.position.set(state.x, state.y, z);
+  // Subtle blink during post-shield/stumble invulnerability
+  courier.group.visible = state.invulnT > 0 ? Math.floor(state.invulnT * 14) % 2 === 0 : true;
+  if (courier.shield) courier.shield.visible = state.shieldCharges > 0;
+
   let pose = 'run';
   if (state.mode === 'countdown' || (state.mode === 'paused' && state.prevMode === 'countdown')) pose = 'idle';
   else if (state.mode === 'ending' || state.mode === 'result') {
@@ -1219,11 +1625,21 @@ function updateVisuals(dt) {
 
   coinRotY += dt * 3;
   let coinsMoved = false;
+  const magOn = state.magnetT > 0;
   for (let i = 0; i < pickups.length; i++) {
     const p = pickups[i];
     if (p.taken) continue;
     if (p.type === 'coin') {
-      dummy.position.set(p.x, p.y, -p.d);
+      let cx = p.x;
+      let cy = p.y;
+      let cz = -p.d;
+      if (magOn && p.d - state.dist < 14 && p.d > state.dist - 2) {
+        const pull = clamp(1 - (p.d - state.dist) / 14, 0, 1);
+        cx += (state.x - cx) * pull * 0.85;
+        cy += (state.y + 1.0 - cy) * pull * 0.85;
+        cz += (z - cz) * pull * 0.35;
+      }
+      dummy.position.set(cx, cy, cz);
       dummy.rotation.set(0, coinRotY, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -1236,14 +1652,12 @@ function updateVisuals(dt) {
   }
   if (coinsMoved) coinInst.instanceMatrix.needsUpdate = true;
 
-  // time of day
   let p;
   if (state.level.demo) p = 0.3 + 0.22 * Math.sin(state.anim * 0.07);
   else p = clamp(state.elapsed / state.level.time, 0, 1);
   state.timeOfDay = p;
   applyTimeOfDay(p);
 
-  // camera + smooth FOV kick during speed boosts
   const portrait = camera.aspect < 0.8;
   const back = portrait ? 7.6 : 6.6;
   const up = portrait ? 4.0 : 3.4;
@@ -1265,7 +1679,6 @@ function updateVisuals(dt) {
   camTarget.set(state.x * 0.7, 1.3 + fy * 0.35, z - 9);
   camera.lookAt(camTarget);
 
-  // sky dome, sun, glow sprite, tower follow the camera
   sky.position.copy(camera.position);
   const elev = 0.1 - 0.2 * p;
   sunDisc.position.set(camera.position.x - 150, camera.position.y + elev * 420, camera.position.z - 400);
@@ -1276,10 +1689,13 @@ function updateVisuals(dt) {
   tower.position.set(camera.position.x + 130, -60, camera.position.z - 430);
   tower.userData.tip.visible = Math.sin(state.anim * 4) > 0;
 
-  // hint timer
   if (state.hintT > 0) {
     state.hintT -= dt;
     if (state.hintT <= 0) $('hud-hint').hidden = true;
+  }
+  if (state.popT > 0) {
+    state.popT -= dt;
+    if (state.popT <= 0) $('hud-pop').hidden = true;
   }
 }
 
@@ -1309,11 +1725,25 @@ function frame(now) {
 
 // ---------------------------------------------------------------- wiring
 $('btn-play').addEventListener('click', () => { sfx.unlock(); renderLevels(); });
+$('btn-shop').addEventListener('click', () => { sfx.unlock(); renderShop(); });
+$('btn-levels-shop').addEventListener('click', () => { sfx.unlock(); renderShop(); });
+$('btn-shop-back').addEventListener('click', () => { syncWallets(); show('screen-title'); });
 $('btn-how').addEventListener('click', () => show('screen-how'));
 $('btn-how-back').addEventListener('click', () => show('screen-title'));
-$('btn-levels-back').addEventListener('click', () => show('screen-title'));
+$('btn-levels-back').addEventListener('click', () => { syncWallets(); show('screen-title'); });
 $('btn-order-back').addEventListener('click', () => { orderToken++; renderLevels(); });
 $('btn-start').addEventListener('click', () => startLevel(state.pendingLevel));
+$('btn-daily').addEventListener('click', () => {
+  const daily = getDailyChallenge(todayKey());
+  openOrder(LEVELS[daily.levelId - 1], daily);
+});
+document.querySelectorAll('.diff-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    store.update((s) => { s.difficulty = btn.dataset.diff; });
+    syncDiffPicker();
+  });
+});
+
 $('btn-pause').addEventListener('click', pauseGame);
 $('btn-resume').addEventListener('click', resumeGame);
 $('btn-restart').addEventListener('click', () => startLevel(state.level));
@@ -1323,9 +1753,19 @@ $('btn-next').addEventListener('click', () => {
   reviewToken++;
   const next = LEVELS[state.level.id];
   startDemo();
-  if (next) openOrder(next); else renderLevels();
+  if (next) openOrder(next, null); else renderLevels();
 });
 $('btn-res-levels').addEventListener('click', () => { reviewToken++; startDemo(); renderLevels(); });
+
+function syncMusicToggle() {
+  const m = store.load().musicMuted;
+  sfx.setMusicMuted(m);
+  $('btn-music-toggle').textContent = m ? 'Lo-fi music: Off' : 'Lo-fi music: On';
+}
+$('btn-music-toggle').addEventListener('click', () => {
+  store.update((s) => { s.musicMuted = !s.musicMuted; });
+  syncMusicToggle();
+});
 
 function syncMute() {
   $('mute-waves').style.display = sfx.muted ? 'none' : '';
@@ -1334,18 +1774,22 @@ function syncMute() {
 }
 $('btn-mute').addEventListener('click', () => { sfx.toggle(); syncMute(); });
 syncMute();
+syncMusicToggle();
+syncWallets();
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 
-// debug/test hook + live draw-call telemetry (harmless for players)
 window.__rr = {
   state,
   act,
   LEVELS,
+  store,
   stats: () => ({ ...renderer.info.render, geometries: renderer.info.memory.geometries }),
 };
 
 initCity();
+rebuildPlayerCourier();
 resetRun(DEMO);
+sfx.setDucked(true);
 renderer.compile(scene, camera);
 requestAnimationFrame(frame);

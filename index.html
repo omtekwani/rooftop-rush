@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#140c26" />
     <title>Rooftop Rush · Neon Tokyo delivery runner</title>
-    <meta name="description" content="Run across neon Tokyo rooftops and deliver the package before the sun goes down. A browser game with AI-written customers." />
+    <meta name="description" content="Run across neon Tokyo rooftops and deliver the package before the sun goes down. 4 couriers, outfits, power-ups, lo-fi beats, and AI-written customers." />
     <meta property="og:title" content="Rooftop Rush" />
     <meta property="og:description" content="Deliver the package across neon Tokyo rooftops before the sun goes down." />
     <meta property="og:image" content="/cover.jpg" />
@@ -13,7 +13,7 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Noto+Sans+JP:wght@700&display=swap" rel="stylesheet" />
   </head>
   <body>
     <canvas id="game" aria-label="Rooftop Rush game view"></canvas>
@@ -23,7 +23,7 @@
       <div class="hud-top">
         <div class="hud-level">
           <span id="hud-district">Shibuya</span>
-          <small id="hud-levelno">Level 1</small>
+          <small id="hud-levelno">District 1 · Medium</small>
         </div>
         <div class="hud-progress">
           <div class="bar"><div id="hud-bar-fill" class="bar-fill"></div></div>
@@ -40,8 +40,17 @@
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1" fill="currentColor"/></svg>
         </button>
       </div>
-      <div id="hud-pace" class="hud-pace">On pace</div>
-      <div id="hud-boost" class="hud-boost" hidden>Boost</div>
+      <div class="hud-subrow">
+        <div id="hud-pace" class="hud-pace">On pace</div>
+        <div id="hud-combo" class="hud-combo" hidden>×2</div>
+      </div>
+      <div class="hud-powerups">
+        <span id="pu-shield" class="pu-chip shield" hidden>Shield</span>
+        <span id="pu-magnet" class="pu-chip magnet" hidden>Magnet</span>
+        <span id="pu-double" class="pu-chip double" hidden>2× Coins</span>
+        <span id="pu-boost" class="pu-chip boost" hidden>Boost</span>
+      </div>
+      <div id="hud-pop" class="hud-pop" hidden>+5 NEAR MISS</div>
       <div id="hud-hint" class="hud-hint" hidden></div>
       <div id="countdown" class="countdown" hidden>3</div>
     </div>
@@ -50,12 +59,17 @@
       <!-- Title -->
       <section id="screen-title" class="screen screen-title" data-active>
         <div class="title-block">
-          <p class="kicker">屋上ラッシュ</p>
+          <p class="kicker">屋上ラッシュ · TOKYO</p>
           <h1 class="logo">Rooftop<span>Rush</span></h1>
-          <p class="tagline">Neon Tokyo is about to go dark. Run the rooftops and get the package to the customer before the sun is gone.</p>
+          <p class="tagline">Dash across bilingual neon Tokyo rooftops with lo-fi sunset beats. Deliver the package before the city goes dark.</p>
+          <div class="title-meta">
+            <span class="wallet-pill"><i class="coin-dot"></i><b id="title-coins">0</b></span>
+            <span id="title-streak" class="streak-pill" hidden>🔥 0 day streak</span>
+          </div>
           <div class="actions">
             <button class="btn primary" id="btn-play">Play</button>
-            <button class="btn" id="btn-how">How to play</button>
+            <button class="btn" id="btn-shop">Couriers</button>
+            <button class="btn ghost" id="btn-how">How to play</button>
           </div>
         </div>
       </section>
@@ -81,12 +95,12 @@
                 <li><i class="sw sw-sign"></i><b>Neon signs</b> slide under</li>
                 <li><i class="sw sw-tank"></i><b>Water tanks</b> change lane</li>
                 <li><i class="sw sw-gap"></i><b>Gaps</b> jump across</li>
-                <li><i class="sw sw-zip"></i><b>Zip lines</b> be in the cable's lane</li>
-                <li><i class="sw sw-boost"></i><b>Blue orbs</b> speed boost</li>
+                <li><i class="sw sw-zip"></i><b>Zip lines</b> yellow cable lane</li>
+                <li><i class="sw sw-boost"></i><b>Orbs</b> boost · magnet · 2× · shield</li>
               </ul>
             </div>
           </div>
-          <p class="note">One hit ends the run. Reach the drop-off before the timer hits zero and the city goes dark.</p>
+          <p class="note">Pick Easy (slower + 1 free shield), Medium (1 stumble grace), or Hard (1-hit fail + 1.6× coins). Near-misses build your combo!</p>
           <div class="actions"><button class="btn primary" id="btn-how-back">Got it</button></div>
         </div>
       </section>
@@ -95,10 +109,41 @@
       <section id="screen-levels" class="screen">
         <div class="panel wide">
           <div class="panel-row">
-            <h2>Choose a district</h2>
-            <button class="btn ghost small" id="btn-levels-back">Back</button>
+            <h2>Choose a district · Tokyo</h2>
+            <div class="row-right">
+              <span class="wallet-pill"><i class="coin-dot"></i><b id="levels-coins">0</b></span>
+              <button class="btn small" id="btn-levels-shop">Couriers</button>
+              <button class="btn ghost small" id="btn-levels-back">Back</button>
+            </div>
           </div>
+
+          <div id="daily-banner" class="daily-banner">
+            <div>
+              <span class="tag">Daily delivery</span>
+              <strong id="daily-title">Shibuya · Coin Rain</strong>
+              <small id="daily-desc">+100 bonus coins & keeps your streak alive</small>
+            </div>
+            <button class="btn primary small" id="btn-daily">Play daily</button>
+          </div>
+
           <div id="level-grid" class="level-grid"></div>
+          <div id="best-strip" class="best-strip"></div>
+        </div>
+      </section>
+
+      <!-- Couriers & Outfits Shop / Locker -->
+      <section id="screen-shop" class="screen">
+        <div class="panel wide">
+          <div class="panel-row">
+            <h2>Couriers &amp; Outfits</h2>
+            <div class="row-right">
+              <span class="wallet-pill"><i class="coin-dot"></i><b id="shop-coins">0</b></span>
+              <button class="btn ghost small" id="btn-shop-back">Back</button>
+            </div>
+          </div>
+          <div id="char-grid" class="char-grid"></div>
+          <h3 class="shop-sub">Outfits for <span id="outfit-char-name">Ren</span></h3>
+          <div id="outfit-grid" class="outfit-grid"></div>
         </div>
       </section>
 
@@ -106,8 +151,13 @@
       <section id="screen-order" class="screen">
         <div class="panel order">
           <div class="panel-row">
-            <span class="tag">New delivery</span>
+            <span id="order-tag" class="tag">New delivery</span>
             <span id="order-source" class="source"></span>
+          </div>
+          <div id="diff-picker" class="diff-picker" role="group" aria-label="Difficulty">
+            <button class="diff-btn" data-diff="easy"><b>Easy</b><small>1 shield</small></button>
+            <button class="diff-btn" data-diff="medium"><b>Medium</b><small>1 grace</small></button>
+            <button class="diff-btn" data-diff="hard"><b>Hard</b><small>1.6× coins</small></button>
           </div>
           <div id="order-loading" class="loading">Dispatcher is finding a customer…</div>
           <div id="order-body" hidden>
@@ -133,6 +183,7 @@
           <h2>Paused</h2>
           <div class="actions column">
             <button class="btn primary" id="btn-resume">Resume</button>
+            <button class="btn" id="btn-music-toggle">Lo-fi music: On</button>
             <button class="btn" id="btn-restart">Restart level</button>
             <button class="btn ghost" id="btn-quit">Quit to districts</button>
           </div>
@@ -148,8 +199,9 @@
           <div class="result-stats">
             <div><b id="res-dist"></b><span>distance</span></div>
             <div><b id="res-time"></b><span>time left</span></div>
-            <div><b id="res-coins"></b><span>coins</span></div>
+            <div><b id="res-coins"></b><span>coins banked</span></div>
           </div>
+          <p id="res-bonus" class="res-bonus" hidden></p>
           <div class="review">
             <div class="review-head"><span id="review-name"></span><span id="review-source" class="source"></span></div>
             <p id="review-text" class="loading">Customer is typing…</p>
