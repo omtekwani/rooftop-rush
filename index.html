@@ -4,16 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#140c26" />
-    <title>Rooftop Rush · Neon Tokyo delivery runner</title>
-    <meta name="description" content="Run across neon Tokyo rooftops and deliver the package before the sun goes down. 4 couriers, outfits, power-ups, lo-fi beats, and AI-written customers." />
+    <title>Rooftop Rush · Tokyo &amp; Mumbai delivery runner</title>
+    <meta name="description" content="Run across Tokyo &amp; Mumbai rooftops to deliver packages and piping-hot Vada Pav before dark. 3 couriers, power-ups, lo-fi beats, and AI customers." />
     <meta property="og:title" content="Rooftop Rush" />
-    <meta property="og:description" content="Deliver the package across neon Tokyo rooftops before the sun goes down." />
+    <meta property="og:description" content="Deliver across Tokyo &amp; Mumbai rooftops before the sun goes down." />
     <meta property="og:image" content="/cover.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Noto+Sans+JP:wght@700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Noto+Sans+Devanagari:wght@700&family=Noto+Sans+JP:wght@700&display=swap" rel="stylesheet" />
   </head>
   <body>
     <canvas id="game" aria-label="Rooftop Rush game view"></canvas>
@@ -46,7 +46,7 @@
       </div>
       <div class="hud-powerups">
         <span id="pu-shield" class="pu-chip shield" hidden>Shield</span>
-        <span id="pu-magnet" class="pu-chip magnet" hidden>Magnet</span>
+        <span id="pu-magnet" class="pu-chip magnet" hidden><img src="/pickups/magnet.webp" alt="" width="16" height="16" />Magnet</span>
         <span id="pu-double" class="pu-chip double" hidden>2× Coins</span>
         <span id="pu-boost" class="pu-chip boost" hidden>Boost</span>
       </div>
@@ -59,9 +59,13 @@
       <!-- Title -->
       <section id="screen-title" class="screen screen-title" data-active>
         <div class="title-block">
-          <p class="kicker">屋上ラッシュ · TOKYO</p>
+          <p id="title-kicker" class="kicker">屋上ラッシュ · TOKYO</p>
           <h1 class="logo">Rooftop<span>Rush</span></h1>
-          <p class="tagline">Dash across bilingual neon Tokyo rooftops with lo-fi sunset beats. Deliver the package before the city goes dark.</p>
+          <p id="title-tagline" class="tagline">Dash across bilingual neon Tokyo &amp; Mumbai rooftops with lo-fi sunset beats. Deliver before the city goes dark.</p>
+          <div class="world-tabs compact" role="tablist" aria-label="City map">
+            <button class="world-tab" data-world="tokyo"><b>Tokyo</b><small>東京 · Neon</small></button>
+            <button class="world-tab" data-world="mumbai"><b>Mumbai</b><small>मुंबई · Vada Pav</small></button>
+          </div>
           <div class="title-meta">
             <span class="wallet-pill"><i class="coin-dot"></i><b id="title-coins">0</b></span>
             <span id="title-streak" class="streak-pill" hidden>🔥 0 day streak</span>
@@ -91,16 +95,16 @@
             <div class="how-col">
               <h3>On the rooftops</h3>
               <ul class="legend">
-                <li><i class="sw sw-ac"></i><b>AC units</b> jump over</li>
-                <li><i class="sw sw-sign"></i><b>Neon signs</b> slide under</li>
-                <li><i class="sw sw-tank"></i><b>Water tanks</b> change lane</li>
+                <li><i class="sw sw-ac"></i><b>AC / Crates</b> jump over</li>
+                <li><i class="sw sw-sign"></i><b>Signboards</b> slide under</li>
+                <li><i class="sw sw-tank"></i><b>Water / Sintex tanks</b> change lane</li>
                 <li><i class="sw sw-gap"></i><b>Gaps</b> jump across</li>
                 <li><i class="sw sw-zip"></i><b>Zip lines</b> yellow cable lane</li>
-                <li><i class="sw sw-boost"></i><b>Orbs</b> boost · magnet · 2× · shield</li>
+                <li><img class="sw-img" src="/pickups/magnet.webp" alt="" width="16" height="16" /><b>Power-ups</b> magnet · boost · 2× · shield</li>
               </ul>
             </div>
           </div>
-          <p class="note">Pick Easy (slower + 1 free shield), Medium (1 stumble grace), or Hard (1-hit fail + 1.6× coins). Near-misses build your combo!</p>
+          <p class="note">Switch between <b>Tokyo</b> and <b>Mumbai (Vada Pav)</b> anytime! Pick Easy (1 free shield), Medium (1 stumble grace), or Hard (1.6× coins).</p>
           <div class="actions"><button class="btn primary" id="btn-how-back">Got it</button></div>
         </div>
       </section>
@@ -109,7 +113,7 @@
       <section id="screen-levels" class="screen">
         <div class="panel wide">
           <div class="panel-row">
-            <h2>Choose a district · Tokyo</h2>
+            <h2 id="levels-heading">Choose a district · Tokyo</h2>
             <div class="row-right">
               <span class="wallet-pill"><i class="coin-dot"></i><b id="levels-coins">0</b></span>
               <button class="btn small" id="btn-levels-shop">Couriers</button>
@@ -117,11 +121,16 @@
             </div>
           </div>
 
+          <div class="world-tabs" role="tablist" aria-label="Choose city map">
+            <button class="world-tab" data-world="tokyo"><b>Tokyo · 東京</b><small>Neon Package Rush · 5 districts</small></button>
+            <button class="world-tab" data-world="mumbai"><b>Mumbai · मुंबई</b><small>Hot Vada Pav Rush · 5 districts</small></button>
+          </div>
+
           <div id="daily-banner" class="daily-banner">
             <div>
               <span class="tag">Daily delivery</span>
               <strong id="daily-title">Shibuya · Coin Rain</strong>
-              <small id="daily-desc">+100 bonus coins & keeps your streak alive</small>
+              <small id="daily-desc">+100 bonus coins &amp; keeps your streak alive</small>
             </div>
             <button class="btn primary small" id="btn-daily">Play daily</button>
           </div>
@@ -135,14 +144,14 @@
       <section id="screen-shop" class="screen">
         <div class="panel wide">
           <div class="panel-row">
-            <h2>Couriers &amp; Outfits</h2>
+            <h2>Couriers &amp; Outfits (3)</h2>
             <div class="row-right">
               <span class="wallet-pill"><i class="coin-dot"></i><b id="shop-coins">0</b></span>
               <button class="btn ghost small" id="btn-shop-back">Back</button>
             </div>
           </div>
           <div id="char-grid" class="char-grid"></div>
-          <h3 class="shop-sub">Outfits for <span id="outfit-char-name">Ren</span></h3>
+          <h3 class="shop-sub">Styles for <span id="outfit-char-name">Ren</span></h3>
           <div id="outfit-grid" class="outfit-grid"></div>
         </div>
       </section>

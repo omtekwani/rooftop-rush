@@ -1,13 +1,17 @@
-// Persistent player state (localStorage) with backwards-compatible v1.1 migration.
+// Persistent player state (localStorage) with per-world unlocks & 3-courier migration.
 const KEY = 'rr-progress';
+const VALID_CHARS = ['ren', 'champ', 'dash'];
+const DEFAULT_OUTFITS = ['ren-flame', 'champ-classic', 'dash-street'];
 
 const DEFAULTS = {
+  world: 'mumbai',
   unlocked: 1,
+  unlockedByWorld: { tokyo: 1, mumbai: 1 },
   stars: {},
   best: {},
   coins: 0,
-  ownedChars: ['ren'],
-  ownedOutfits: ['ren-flame', 'aarav-dabba', 'maya-fog', 'chloe-cafe'],
+  ownedChars: ['ren', 'champ', 'dash'],
+  ownedOutfits: [...DEFAULT_OUTFITS],
   selectedChar: 'ren',
   selectedOutfit: 'ren-flame',
   difficulty: 'medium',
@@ -18,20 +22,29 @@ const DEFAULTS = {
 
 function sanitize(raw) {
   const s = { ...DEFAULTS, ...(raw && typeof raw === 'object' ? raw : {}) };
-  s.unlocked = Math.max(1, Math.min(5, parseInt(s.unlocked, 10) || 1));
+  if (!['tokyo', 'mumbai'].includes(s.world)) s.world = 'tokyo';
+  const legacyTokyo = Math.max(1, Math.min(5, parseInt(s.unlocked, 10) || 1));
+  const uw = s.unlockedByWorld && typeof s.unlockedByWorld === 'object' ? s.unlockedByWorld : {};
+  s.unlockedByWorld = {
+    tokyo: Math.max(legacyTokyo, Math.min(5, parseInt(uw.tokyo, 10) || 1)),
+    mumbai: Math.max(1, Math.min(5, parseInt(uw.mumbai, 10) || 1)),
+  };
+  s.unlocked = s.unlockedByWorld.tokyo;
   s.coins = Math.max(0, parseInt(s.coins, 10) || 0);
   s.stars = s.stars && typeof s.stars === 'object' ? { ...s.stars } : {};
   s.best = s.best && typeof s.best === 'object' ? { ...s.best } : {};
-  s.ownedChars = Array.isArray(s.ownedChars) && s.ownedChars.length ? [...new Set(['ren', ...s.ownedChars])] : ['ren'];
-  s.ownedOutfits = Array.isArray(s.ownedOutfits) && s.ownedOutfits.length
-    ? [...new Set([...DEFAULTS.ownedOutfits, ...s.ownedOutfits])]
-    : [...DEFAULTS.ownedOutfits];
+  s.ownedChars = Array.isArray(s.ownedChars)
+    ? [...new Set(['ren', 'champ', 'dash', ...s.ownedChars.filter((c) => VALID_CHARS.includes(c))])]
+    : ['ren', 'champ', 'dash'];
+  s.ownedOutfits = Array.isArray(s.ownedOutfits)
+    ? [...new Set([...DEFAULT_OUTFITS, ...s.ownedOutfits])]
+    : [...DEFAULT_OUTFITS];
   if (!['easy', 'medium', 'hard'].includes(s.difficulty)) s.difficulty = 'medium';
   if (!s.streak || typeof s.streak !== 'object') s.streak = { count: 0, lastDay: '' };
   s.streak = { count: Math.max(0, parseInt(s.streak.count, 10) || 0), lastDay: String(s.streak.lastDay || '') };
   s.dailyDoneDay = String(s.dailyDoneDay || '');
   s.musicMuted = Boolean(s.musicMuted);
-  if (!s.ownedChars.includes(s.selectedChar)) s.selectedChar = 'ren';
+  if (!VALID_CHARS.includes(s.selectedChar) || !s.ownedChars.includes(s.selectedChar)) s.selectedChar = 'ren';
   if (!s.ownedOutfits.includes(s.selectedOutfit)) s.selectedOutfit = 'ren-flame';
   return s;
 }
@@ -39,9 +52,11 @@ function sanitize(raw) {
 export const store = {
   load() {
     try {
-      return sanitize(JSON.parse(localStorage.getItem(KEY) || '{}'));
+      const raw = localStorage.getItem(KEY);
+      if (!raw) return sanitize({ world: 'tokyo' });
+      return sanitize(JSON.parse(raw));
     } catch {
-      return sanitize({});
+      return sanitize({ world: 'tokyo' });
     }
   },
   save(p) {

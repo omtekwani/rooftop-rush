@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const JP_FONT = '"Noto Sans JP", "Yu Gothic", "Meiryo", "Hiragino Sans", sans-serif';
+const JP_FONT = '"Noto Sans JP", "Noto Sans Devanagari", "Yu Gothic", "Meiryo", "Hiragino Sans", sans-serif';
 const EN_FONT = '"Chakra Petch", "Segoe UI", system-ui, sans-serif';
 
 function canvasTexture(c, repeat = false) {
@@ -431,14 +431,14 @@ export function makeFaceTexture(skinHex = '#ffd9bd') {
   return canvasTexture(c);
 }
 
-// Dark twilight concrete rooftop panels with grit, expansion seams and lane accents.
-export function makeRoofTexture() {
+// Rooftop concrete panels parameterized per city (twilight slate for Tokyo, sun-baked terracotta for Mumbai).
+export function makeRoofTexture(baseRgb = [63, 57, 84], dashRgba = 'rgba(255, 225, 160, 0.16)') {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 512;
   const g = c.getContext('2d');
 
-  g.fillStyle = '#3f3954';
+  g.fillStyle = `rgb(${baseRgb[0]}, ${baseRgb[1]}, ${baseRgb[2]})`;
   g.fillRect(0, 0, 512, 512);
 
   const cols = 4, rows = 4;
@@ -446,7 +446,7 @@ export function makeRoofTexture() {
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const shade = ((x * 7 + y * 13) % 5) * 4 - 8;
-      g.fillStyle = `rgb(${63 + shade}, ${57 + shade}, ${84 + shade})`;
+      g.fillStyle = `rgb(${baseRgb[0] + shade}, ${baseRgb[1] + shade}, ${baseRgb[2] + shade})`;
       g.fillRect(x * pw + 2, y * ph + 2, pw - 4, ph - 4);
     }
   }
@@ -473,7 +473,7 @@ export function makeRoofTexture() {
     g.fillRect(gx, gy, 3, 3);
   }
 
-  g.fillStyle = 'rgba(255, 225, 160, 0.14)';
+  g.fillStyle = dashRgba;
   for (const lx of [192, 320]) {
     for (let y = 18; y < 512; y += 64) {
       g.fillRect(lx - 3, y, 6, 32);

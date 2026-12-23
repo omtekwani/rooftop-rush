@@ -420,8 +420,140 @@ export function makeCourier(colors = {}, opts = {}) {
   };
 }
 
-// Blend limbs, knees, elbows, torso twist and fluttering headband ribbons toward a pose.
-export function poseCourier(c, pose, t, dt, speed = 12) {
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const spriteTexCache = new Map();
+let sharedSpritePlane = null;
+
+function loadAtlasTexture(url) {
+  if (spriteTexCache.has(url)) return spriteTexCache.get(url);
+  const loader = new THREE.TextureLoader();
+  const tex = loader.load(url);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.repeat.set(1 / 4, 1 / 3);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = 4;
+  spriteTexCache.set(url, tex);
+  return tex;
+}
+
+// 1-draw-call animated 4x3 sprite-atlas runner (for Champ & Dash!).
+// Atlas slots: 0..3 run, 4 zip, 5 jump-up, 6 jump-apex, 7 slide, 8 dodge-L, 9 dodge-R, 10 crash, 11 win.
+export function makeSpriteCourier(atlasUrl, tintHex = '#ffffff') {
+  const shared = getShared();
+  if (!sharedSpritePlane) {
+    sharedSpritePlane = new THREE.PlaneGeometry(1.68, 1.98);
+    sharedSpritePlane.translate(0, 0.99, 0);
+  }
+  const baseTex = loadAtlasTexture(atlasUrl);
+
+  const mat = new THREE.MeshBasicMaterial({
+    map: baseTex,
+    color: new THREE.Color(tintHex),
+    transparent: true,
+    alphaTest: 0.14,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+
+  const group = new THREE.Group();
+  const card = new THREE.Mesh(sharedSpritePlane, mat);
+  group.add(card);
+
+  const shield = new THREE.Mesh(
+    shared.shieldGeo,
+    new THREE.MeshBasicMaterial({
+      color: 0x39f3ff,
+      transparent: true,
+      opacity: 0.22,
+      wireframe: true,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  shield.position.y = 1.05;
+  shield.visible = false;
+  group.add(shield);
+
+  return {
+    isSprite: true,
+    group,
+    card,
+    tex: baseTex,
+    shield,
+    lastSlot: -1,
+  };
+}
+
+function setAtlasSlot(c, slot) {
+  if (c.lastSlot === slot) return;
+  c.lastSlot = slot;
+  const col = slot % 4;
+  const row = Math.floor(slot / 4);
+  c.tex.offset.set(col * 0.25, 1 - (row + 1) / 3);
+}
+
+// Blend limbs, knees, elbows, torso twist and fluttering headband ribbons toward a pose
+// (or select the exact sprite-atlas frame + squash/lean when c.isSprite is true!).
+export function poseCourier(c, pose, t, dt, speed = 12, extra = {}) {
+  if (c.isSprite) {
+    const laneDelta = extra.laneDelta || 0;
+    const vy = extra.vy || 0;
+    let slot = 1;
+    let bob = 0;
+    let tiltZ = clamp(-laneDelta * 0.12, -0.22, 0.22);
+    let sx = 1;
+    let sy = 1;
+
+    switch (pose) {
+      case 'run': {
+        if (Math.abs(laneDelta) > 0.42) {
+          slot = laneDelta < 0 ? 8 : 9;
+        } else {
+          const fps = 7.5 + Math.min(6, speed * 0.28);
+          slot = Math.floor(t * fps) % 4;
+        }
+        bob = Math.abs(Math.sin(t * 11)) * 0.04;
+        break;
+      }
+      case 'air':
+        slot = vy > 2.2 ? 5 : 6;
+        sx = 0.96; sy = 1.04;
+        break;
+      case 'zip':
+        slot = 4;
+        tiltZ += Math.sin(t * 5) * 0.06;
+        break;
+      case 'slide':
+        slot = 7;
+        sx = 1.06; sy = 0.84;
+        break;
+      case 'win':
+        slot = 11;
+        bob = Math.abs(Math.sin(t * 6)) * 0.16;
+        tiltZ = 0;
+        break;
+      case 'crash':
+      case 'fall':
+        slot = 10;
+        tiltZ = Math.sin(t * 16) * 0.12;
+        break;
+      case 'idle':
+      case 'wave':
+      default:
+        slot = 1;
+        sy = 1 + Math.sin(t * 2.5) * 0.018;
+        break;
+    }
+
+    setAtlasSlot(c, slot);
+    c.card.position.y += (bob - c.card.position.y) * Math.min(1, dt * 16);
+    c.card.rotation.z += (tiltZ - c.card.rotation.z) * Math.min(1, dt * 14);
+    c.card.scale.x += (sx - c.card.scale.x) * Math.min(1, dt * 14);
+    c.card.scale.y += (sy - c.card.scale.y) * Math.min(1, dt * 14);
+    if (c.shield && c.shield.visible) c.shield.rotation.y = t * 1.6;
+    return;
+  }
   let lx = 0, rx = 0, kl = 0, kr = 0;
   let la = 0, ra = 0, fl = 0, fr = 0;
   let lean = 0, twist = 0, tilt = 0, bob = 0;

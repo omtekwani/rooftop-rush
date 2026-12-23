@@ -4,7 +4,8 @@
       "id": "ren",
       "name": "Ren",
       "city": "Tokyo",
-      "role": "Neon Courier",
+      "role": "3D Neon Courier",
+      "rig": "3d",
       "unlock": { "type": "free", "cost": 0 },
       "portrait": "/avatars/ren/portrait.webp",
       "defaultOutfit": "ren-flame",
@@ -15,46 +16,26 @@
       "palette": { "skin": "#ffd9bd", "hair": "#221433", "band": "#3ff0ff" }
     },
     {
-      "id": "aarav",
-      "name": "Aarav",
+      "id": "champ",
+      "name": "Champ",
       "city": "Mumbai",
-      "role": "Vada Pav Runner",
-      "unlock": { "type": "coins", "cost": 250 },
-      "portrait": "/avatars/aarav/portrait.webp",
-      "defaultOutfit": "aarav-dabba",
-      "hairStyle": "spiky",
-      "accessory": "bandana",
-      "badgeTop": "वडा पाव",
-      "badgeBottom": "HOT",
-      "palette": { "skin": "#c98b5b", "hair": "#1b1416", "band": "#ff8a1f" }
+      "role": "#1 Crown Runner",
+      "rig": "sprite",
+      "atlas": "/avatars/champ/atlas.webp",
+      "unlock": { "type": "free", "cost": 0 },
+      "portrait": "/avatars/champ/portrait.webp",
+      "defaultOutfit": "champ-classic"
     },
     {
-      "id": "maya",
-      "name": "Maya",
-      "city": "San Francisco",
-      "role": "AI Tech Dropper",
-      "unlock": { "type": "coins", "cost": 450 },
-      "portrait": "/avatars/maya/portrait.webp",
-      "defaultOutfit": "maya-fog",
-      "hairStyle": "bob",
-      "accessory": "visor",
-      "badgeTop": "AI",
-      "badgeBottom": "SYNC",
-      "palette": { "skin": "#f2c6a0", "hair": "#1c2238", "band": "#38bdf8" }
-    },
-    {
-      "id": "chloe",
-      "name": "Chloé",
-      "city": "Paris",
-      "role": "Bakery Skater",
-      "unlock": { "type": "coins", "cost": 650 },
-      "portrait": "/avatars/chloe/portrait.webp",
-      "defaultOutfit": "chloe-cafe",
-      "hairStyle": "bun",
-      "accessory": "beret",
-      "badgeTop": "CHAUD",
-      "badgeBottom": "PARIS",
-      "palette": { "skin": "#f8d4c2", "hair": "#5b3224", "band": "#ff6b9d" }
+      "id": "dash",
+      "name": "Dash",
+      "city": "Street",
+      "role": "Hoodie Skater",
+      "rig": "sprite",
+      "atlas": "/avatars/dash/atlas.webp",
+      "unlock": { "type": "free", "cost": 0 },
+      "portrait": "/avatars/dash/portrait.webp",
+      "defaultOutfit": "dash-street"
     }
   ],
   "outfits": [
@@ -69,78 +50,63 @@
       "id": "ren-cyan",
       "charId": "ren",
       "name": "Midnight Cyan",
-      "unlock": { "type": "coins", "cost": 150 },
+      "unlock": { "type": "coins", "cost": 140 },
       "palette": { "jacket": "#0ea5e9", "pants": "#0f172a", "bag": "#3ff0ff", "band": "#ff3d8b", "shoes": "#e2e8f0" }
     },
     {
-      "id": "ren-sakura",
+      "id": "ren-vada",
       "charId": "ren",
-      "name": "Sakura Gold",
-      "unlock": { "type": "coins", "cost": 260 },
-      "palette": { "jacket": "#ec4899", "pants": "#271a38", "bag": "#fde047", "band": "#ffffff", "shoes": "#fef3c7" }
-    },
-    {
-      "id": "aarav-dabba",
-      "charId": "aarav",
-      "name": "Dabbawala Classic",
-      "unlock": { "type": "free", "cost": 0 },
-      "palette": { "jacket": "#f59e0b", "pants": "#1e293b", "bag": "#dc2626", "band": "#fde047", "shoes": "#fef3c7" }
-    },
-    {
-      "id": "aarav-chutney",
-      "charId": "aarav",
-      "name": "Green Chutney",
-      "unlock": { "type": "coins", "cost": 180 },
-      "palette": { "jacket": "#16a34a", "pants": "#1a202c", "bag": "#ff8a1f", "band": "#bef264", "shoes": "#f4f6fb" }
-    },
-    {
-      "id": "aarav-marine",
-      "charId": "aarav",
-      "name": "Marine Sunset",
-      "unlock": { "type": "coins", "cost": 280 },
-      "palette": { "jacket": "#ea580c", "pants": "#1e1b4b", "bag": "#fbbf24", "band": "#ff3d8b", "shoes": "#ffffff" }
-    },
-    {
-      "id": "maya-fog",
-      "charId": "maya",
-      "name": "Fog Runner",
-      "unlock": { "type": "free", "cost": 0 },
-      "palette": { "jacket": "#3b82f6", "pants": "#1e293b", "bag": "#f97316", "band": "#38bdf8", "shoes": "#f8fafc" }
-    },
-    {
-      "id": "maya-quantum",
-      "charId": "maya",
-      "name": "Quantum Violet",
-      "unlock": { "type": "coins", "cost": 200 },
-      "palette": { "jacket": "#7c3aed", "pants": "#0f172a", "bag": "#22d3ee", "band": "#a855f7", "shoes": "#e2e8f0" }
-    },
-    {
-      "id": "maya-goldgate",
-      "charId": "maya",
-      "name": "Golden Gate",
-      "unlock": { "type": "coins", "cost": 300 },
-      "palette": { "jacket": "#e11d48", "pants": "#1e293b", "bag": "#cbd5e1", "band": "#fb923c", "shoes": "#f8fafc" }
-    },
-    {
-      "id": "chloe-cafe",
-      "charId": "chloe",
-      "name": "Boulangerie Cream",
-      "unlock": { "type": "free", "cost": 0 },
-      "palette": { "jacket": "#e11d48", "pants": "#1e293b", "bag": "#fef3c7", "band": "#ffd269", "shoes": "#ffffff" }
-    },
-    {
-      "id": "chloe-rose",
-      "charId": "chloe",
-      "name": "Rose Twilight",
+      "name": "Mumbai Masala",
       "unlock": { "type": "coins", "cost": 220 },
-      "palette": { "jacket": "#db2777", "pants": "#2e1065", "bag": "#fde68a", "band": "#f9a8d4", "shoes": "#fff1f2" }
+      "palette": { "jacket": "#f59e0b", "pants": "#1e293b", "bag": "#dc2626", "band": "#39ff88", "shoes": "#fef3c7" }
     },
     {
-      "id": "chloe-eiffel",
-      "charId": "chloe",
-      "name": "Eiffel Navy",
-      "unlock": { "type": "coins", "cost": 320 },
-      "palette": { "jacket": "#1d4ed8", "pants": "#0f172a", "bag": "#fbbf24", "band": "#ffe14d", "shoes": "#f8fafc" }
+      "id": "champ-classic",
+      "charId": "champ",
+      "name": "Number One",
+      "unlock": { "type": "free", "cost": 0 },
+      "tint": "#ffffff",
+      "palette": { "jacket": "#2b8cc4", "bag": "#c8b08a", "band": "#dc2626" }
+    },
+    {
+      "id": "champ-gold",
+      "charId": "champ",
+      "name": "Golden King",
+      "unlock": { "type": "coins", "cost": 140 },
+      "tint": "#ffe6a3",
+      "palette": { "jacket": "#f59e0b", "bag": "#fde047", "band": "#ea580c" }
+    },
+    {
+      "id": "champ-neon",
+      "charId": "champ",
+      "name": "Cyber Mint",
+      "unlock": { "type": "coins", "cost": 200 },
+      "tint": "#c4fff9",
+      "palette": { "jacket": "#14b8a6", "bag": "#3ff0ff", "band": "#3b82f6" }
+    },
+    {
+      "id": "dash-street",
+      "charId": "dash",
+      "name": "Street Denim",
+      "unlock": { "type": "free", "cost": 0 },
+      "tint": "#ffffff",
+      "palette": { "jacket": "#f1f5f9", "bag": "#3b6ea5", "band": "#dc2626" }
+    },
+    {
+      "id": "dash-sunset",
+      "charId": "dash",
+      "name": "Bandra Sunset",
+      "unlock": { "type": "coins", "cost": 160 },
+      "tint": "#ffd4b8",
+      "palette": { "jacket": "#fb923c", "bag": "#7c2d12", "band": "#facc15" }
+    },
+    {
+      "id": "dash-cyber",
+      "charId": "dash",
+      "name": "Neon Ice",
+      "unlock": { "type": "coins", "cost": 220 },
+      "tint": "#c7e8ff",
+      "palette": { "jacket": "#38bdf8", "bag": "#1d4ed8", "band": "#ff3d8b" }
     }
   ]
 }

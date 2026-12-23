@@ -1,13 +1,101 @@
-// Level definitions + Easy / Medium / Hard difficulty tuning + Daily Challenge.
-// Time-based spacing floors prevent obstacles from arriving faster than jump/slide
-// durations even while boosted (fixing the v1.1 Shinjuku Level 3 spike).
-const RAW = [
-  { district: 'Shibuya',   jp: '渋谷',   distance: 600,  time: 50, pace: 1.03, gap: 3.4, roof: [55, 85], spacing: [17, 24], zip: 0.15 },
-  { district: 'Akihabara', jp: '秋葉原', distance: 850,  time: 60, pace: 0.98, gap: 4.0, roof: [50, 80], spacing: [15, 21], zip: 0.25 },
-  { district: 'Shinjuku',  jp: '新宿',   distance: 1100, time: 70, pace: 0.96, gap: 4.5, roof: [45, 75], spacing: [13, 19], zip: 0.30 },
-  { district: 'Ikebukuro', jp: '池袋',   distance: 1350, time: 78, pace: 0.95, gap: 5.0, roof: [45, 70], spacing: [12, 17], zip: 0.35 },
-  { district: 'Roppongi',  jp: '六本木', distance: 1700, time: 88, pace: 0.94, gap: 5.5, roof: [40, 65], spacing: [11, 15], zip: 0.40 },
-];
+// Multi-world level definitions (Tokyo & Mumbai Vada Pav!) + Difficulty + Daily Challenge.
+
+export const WORLDS = {
+  tokyo: {
+    id: 'tokyo',
+    name: 'Tokyo',
+    native: '東京',
+    kicker: '屋上ラッシュ · TOKYO',
+    tagline: 'Dash across bilingual neon Tokyo rooftops with lo-fi sunset beats. Deliver the package before the city goes dark.',
+    landmark: 'tokyo-tower',
+    roofColor: '#3f3954',
+    edgeA: 0x3ff0ff,
+    edgeB: 0xff3d8b,
+    tankColor: 0xdfe6f0,
+    tankBandColor: 0x3a7bd5,
+    boostHex: 0x39f3ff,
+    boostRgba: 'rgba(57,243,255,0.95)',
+    skyKeys: [
+      [0.0, '#3d3a8f', '#ff9a5c', '#ffcf8a'],
+      [0.45, '#2b2266', '#ff5c7a', '#9a3a6e'],
+      [0.75, '#140f3a', '#6a2c7a', '#2c1645'],
+      [1.0, '#05061a', '#1c1442', '#0b0920'],
+    ],
+    signs: [
+      ['ラーメン', 'RAMEN', '#ff3d8b'],
+      ['配達', 'DELIVERY', '#3ff0ff'],
+      ['カラオケ', 'KARAOKE', '#ffe14d'],
+      ['ゲーム', 'ARCADE', '#ff8a3d'],
+      ['寿司', 'SUSHI', '#9dff5a'],
+      ['東京', 'TOKYO', '#b18cff'],
+      ['カフェ', 'CAFE', '#3ff0ff'],
+      ['24H', 'OPEN 24H', '#ffe14d'],
+      ['居酒屋', 'IZAKAYA', '#ff3d8b'],
+      ['ネオン', 'NEON', '#b18cff'],
+    ],
+    banners: [
+      ['ラーメン', 'RAMEN', '#ff3d8b'],
+      ['カラオケ', 'KARAOKE', '#3ff0ff'],
+      ['セール', 'SALE', '#ffe14d'],
+      ['ゲーム', 'ARCADE', '#9dff5a'],
+    ],
+    finish: ['配達', 'DELIVERY', '#ffe14d'],
+    districts: [
+      { district: 'Shibuya',   jp: '渋谷',   distance: 600,  time: 50, pace: 1.03, gap: 3.4, roof: [55, 85], spacing: [17, 24], zip: 0.15 },
+      { district: 'Akihabara', jp: '秋葉原', distance: 850,  time: 60, pace: 0.98, gap: 4.0, roof: [50, 80], spacing: [15, 21], zip: 0.25 },
+      { district: 'Shinjuku',  jp: '新宿',   distance: 1100, time: 70, pace: 0.96, gap: 4.5, roof: [45, 75], spacing: [13, 19], zip: 0.30 },
+      { district: 'Ikebukuro', jp: '池袋',   distance: 1350, time: 78, pace: 0.95, gap: 5.0, roof: [45, 70], spacing: [12, 17], zip: 0.35 },
+      { district: 'Roppongi',  jp: '六本木', distance: 1700, time: 88, pace: 0.94, gap: 5.5, roof: [40, 65], spacing: [11, 15], zip: 0.40 },
+    ],
+  },
+  mumbai: {
+    id: 'mumbai',
+    name: 'Mumbai',
+    native: 'मुंबई',
+    kicker: 'वडा पाव एक्सप्रेस · MUMBAI',
+    tagline: 'Sprint across sun-baked Mumbai terraces and Sintex tanks! Deliver piping-hot Vada Pav before the Arabian Sea sun sets.',
+    landmark: 'sea-link',
+    roofColor: '#5c4644',
+    edgeA: 0xffaa2b,
+    edgeB: 0xff2e7a,
+    tankColor: 0x222634,
+    tankBandColor: 0xfacc15,
+    boostHex: 0x39ff88,
+    boostRgba: 'rgba(57,255,136,0.95)',
+    skyKeys: [
+      [0.0, '#2d4a9e', '#ff9b42', '#ffe29a'],
+      [0.45, '#3b1f6b', '#ff5a5f', '#b84a62'],
+      [0.75, '#17123d', '#6e3482', '#2b1d45'],
+      [1.0, '#070a1f', '#1b1f4a', '#0d1029'],
+    ],
+    signs: [
+      ['वडा पाव', 'VADA PAV', '#ff8a1f'],
+      ['चाय', 'CHAI', '#ffe14d'],
+      ['डिलीवरी', 'DELIVERY', '#39ff88'],
+      ['सिनेमा', 'CINEMA', '#ff2e7a'],
+      ['मसाला', 'MASALA', '#ff5a36'],
+      ['मुंबई', 'MUMBAI', '#3ff0ff'],
+      ['बाज़ार', 'BAZAAR', '#ffd23a'],
+      ['गरम', 'HOT PAV', '#ff3d8b'],
+      ['एक्सप्रेस', 'EXPRESS', '#39ff88'],
+      ['24H', 'OPEN 24H', '#ffaa2b'],
+    ],
+    banners: [
+      ['वडा पाव', 'VADA PAV', '#ff8a1f'],
+      ['कटिंग चाय', 'CUTTING CHAI', '#ffe14d'],
+      ['बाज़ार', 'BAZAAR', '#ff2e7a'],
+      ['गरमा गरम', 'HOT & SPICY', '#39ff88'],
+    ],
+    finish: ['गरमा गरम', 'VADA PAV DROP', '#ffaa2b'],
+    districts: [
+      { district: 'Dadar',        jp: 'दादर',        distance: 600,  time: 50, pace: 1.03, gap: 3.4, roof: [55, 85], spacing: [17, 24], zip: 0.16 },
+      { district: 'Bandra',       jp: 'बांद्रा',      distance: 850,  time: 60, pace: 0.99, gap: 3.9, roof: [50, 80], spacing: [15, 21], zip: 0.25 },
+      { district: 'Lower Parel',  jp: 'लोअर परेल',   distance: 1100, time: 70, pace: 0.96, gap: 4.4, roof: [45, 75], spacing: [13, 19], zip: 0.30 },
+      { district: 'Marine Drive', jp: 'मरीन ड्राइव', distance: 1350, time: 78, pace: 0.95, gap: 4.9, roof: [45, 70], spacing: [12, 17], zip: 0.35 },
+      { district: 'Colaba',       jp: 'कोलाबा',      distance: 1700, time: 88, pace: 0.94, gap: 5.4, roof: [40, 65], spacing: [11, 15], zip: 0.40 },
+    ],
+  },
+};
 
 export const DIFFICULTIES = {
   easy: {
@@ -28,7 +116,6 @@ export const DIFFICULTIES = {
     stumbleBuffer: 0,
     coinMult: 1.0,
     maxStars: 3,
-    desc: 'Slower pace · 1 free shield',
   },
   medium: {
     id: 'medium',
@@ -48,7 +135,6 @@ export const DIFFICULTIES = {
     stumbleBuffer: 1,
     coinMult: 1.25,
     maxStars: 4,
-    desc: 'Balanced · 1 stumble grace',
   },
   hard: {
     id: 'hard',
@@ -68,26 +154,29 @@ export const DIFFICULTIES = {
     stumbleBuffer: 0,
     coinMult: 1.6,
     maxStars: 5,
-    desc: '1-hit fail · 1.6× coins',
   },
 };
 
-export const LEVELS = RAW.map((l, i) => {
-  const avg = (l.pace * l.distance) / l.time;
-  return { ...l, id: i + 1, s0: avg * 0.86, s1: avg * 1.14 };
-});
+export function getWorldLevels(worldId = 'tokyo') {
+  const w = WORLDS[worldId] || WORLDS.tokyo;
+  return w.districts.map((l, i) => {
+    const avg = (l.pace * l.distance) / l.time;
+    return { ...l, id: i + 1, world: w.id, s0: avg * 0.86, s1: avg * 1.14 };
+  });
+}
 
-export function getLevelConfig(levelOrId, diffId = 'medium', daily = null) {
-  const base = typeof levelOrId === 'number' ? LEVELS[Math.max(0, Math.min(LEVELS.length - 1, levelOrId - 1))] : levelOrId;
+export const LEVELS = getWorldLevels('tokyo');
+
+export function getLevelConfig(levelObj, diffId = 'medium', daily = null) {
   const diff = DIFFICULTIES[diffId] || DIFFICULTIES.medium;
-  const time = Math.round(base.time * diff.timeMult);
-  const pace = Math.max(0.90, base.pace + diff.paceBonus);
-  const avg = ((pace * base.distance) / time) * (diff.speedMult / 0.95);
+  const time = Math.round(levelObj.time * diff.timeMult);
+  const pace = Math.max(0.90, levelObj.pace + diff.paceBonus);
+  const avg = ((pace * levelObj.distance) / time) * (diff.speedMult / 0.95);
   return {
-    ...base,
+    ...levelObj,
     time,
     pace,
-    gap: base.gap * diff.gapMult,
+    gap: levelObj.gap * diff.gapMult,
     s0: avg * 0.86,
     s1: avg * 1.14,
     diff,
@@ -95,35 +184,36 @@ export function getLevelConfig(levelOrId, diffId = 'medium', daily = null) {
   };
 }
 
-// Deterministic daily challenge from YYYY-MM-DD
 const DAILY_MODS = [
   { id: 'coin-rain', label: 'Coin Rain', desc: 'Extra coins & 1.5× coin bonus', coinMult: 1.5, boostBonus: 0, magnetStart: 0 },
-  { id: 'boost-fever', label: 'Boost Fever', desc: 'Frequent blue speed orbs', coinMult: 1.25, boostBonus: 18, magnetStart: 0 },
+  { id: 'boost-fever', label: 'Boost Fever', desc: 'Frequent speed orbs', coinMult: 1.25, boostBonus: 18, magnetStart: 0 },
   { id: 'magnet-run', label: 'Magnet Surge', desc: 'Start with a 12s Coin Magnet', coinMult: 1.3, boostBonus: 0, magnetStart: 12 },
 ];
 
-export function getDailyChallenge(dateStr) {
+export function getDailyChallenge(dateStr, worldId = 'tokyo') {
+  const lvls = getWorldLevels(worldId);
   let h = 2166136261;
-  for (let i = 0; i < dateStr.length; i++) {
-    h ^= dateStr.charCodeAt(i);
+  const key = `${dateStr}:${worldId}`;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
   const seed = Math.abs(h);
-  const levelId = (seed % LEVELS.length) + 1;
+  const levelId = (seed % lvls.length) + 1;
   const mod = DAILY_MODS[(seed >>> 3) % DAILY_MODS.length];
   return {
     dateStr,
+    world: worldId,
     levelId,
-    district: LEVELS[levelId - 1].district,
-    jp: LEVELS[levelId - 1].jp,
+    district: lvls[levelId - 1].district,
+    jp: lvls[levelId - 1].jp,
     mod,
     bonusCoins: 100,
   };
 }
 
-// Endless, obstacle-free level used for the animated menu background.
 export const DEMO = {
-  id: 0, demo: true, district: 'Tokyo', jp: '東京', distance: Infinity, time: Infinity,
+  id: 0, demo: true, world: 'tokyo', district: 'Tokyo', jp: '東京', distance: Infinity, time: Infinity,
   gap: 3.2, roof: [40, 70], spacing: [20, 30], zip: 0, s0: 9, s1: 9,
   diff: DIFFICULTIES.medium,
 };

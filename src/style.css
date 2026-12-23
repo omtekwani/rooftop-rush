@@ -9,7 +9,7 @@
   --gold: #ffd23a;
   --ok: #7dffb0;
   --purple: #b18cff;
-  --font: 'Chakra Petch', 'Noto Sans JP', 'Segoe UI', system-ui, sans-serif;
+  --font: 'Chakra Petch', 'Noto Sans JP', 'Noto Sans Devanagari', 'Segoe UI', system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -117,7 +117,7 @@ html, body {
 }
 .btn:hover { background: rgba(255, 255, 255, 0.14); }
 .btn:active { transform: translateY(1px); }
-.btn:focus-visible, .icon-btn:focus-visible, .level-card:focus-visible, .diff-btn:focus-visible, .char-card:focus-visible, .outfit-card:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+.btn:focus-visible, .icon-btn:focus-visible, .level-card:focus-visible, .diff-btn:focus-visible, .char-card:focus-visible, .outfit-card:focus-visible, .world-tab:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
 .btn.primary { background: var(--sun); border-color: var(--sun); color: #1a0b12; }
 .btn.primary:hover { background: #ff9d5a; }
 .btn.ghost { background: transparent; }
@@ -153,6 +153,36 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; margin-right: 3p
 .sw-gap { background: #000; border: 2px solid var(--pink); }
 .sw-zip { background: #ffe14d; height: 4px; vertical-align: 3px; }
 .sw-boost { background: var(--cyan); transform: rotate(45deg); }
+.sw-img { vertical-align: -3px; margin-right: 8px; }
+
+/* world tabs */
+.world-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.world-tabs.compact { max-width: 340px; margin-bottom: 12px; }
+.world-tab {
+  font: inherit;
+  color: var(--ink);
+  background: rgba(18, 12, 36, 0.72);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 9px 12px;
+  cursor: pointer;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: border-color 0.12s, background 0.12s;
+}
+.world-tab b { font-size: 16px; }
+.world-tab small { font-size: 12px; color: var(--muted); }
+.world-tab[data-active] {
+  border-color: var(--gold);
+  background: linear-gradient(135deg, rgba(255, 138, 61, 0.24), rgba(255, 210, 58, 0.12));
+}
 .note { color: var(--muted); font-size: 14px; margin: 16px 0 0; line-height: 1.45; }
 
 /* daily challenge */
@@ -198,7 +228,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; margin-right: 3p
 .best-strip { margin-top: 12px; font-size: 13px; color: var(--muted); }
 
 /* couriers & outfits shop */
-.char-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.char-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .char-card {
   font: inherit;
   color: var(--ink);
@@ -338,9 +368,10 @@ blockquote { margin: 12px 0; padding: 11px 15px; border-left: 3px solid var(--pi
   flex-wrap: wrap;
   justify-content: center;
 }
-.pu-chip { font-size: 13px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: rgba(18, 12, 36, 0.78); border: 1px solid var(--line); text-transform: uppercase; letter-spacing: 0.08em; }
+.pu-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: rgba(18, 12, 36, 0.78); border: 1px solid var(--line); text-transform: uppercase; letter-spacing: 0.08em; }
+.pu-chip img { display: block; }
 .pu-chip.shield { color: var(--cyan); border-color: var(--cyan); }
-.pu-chip.magnet { color: var(--pink); border-color: var(--pink); }
+.pu-chip.magnet { color: #b7ff4a; border-color: #ff4d4d; }
 .pu-chip.double { color: var(--gold); border-color: var(--gold); }
 .pu-chip.boost { color: var(--ok); border-color: var(--ok); }
 
@@ -369,11 +400,12 @@ blockquote { margin: 12px 0; padding: 11px 15px; border-left: 3px solid var(--pi
 @media (max-width: 860px) {
   .level-grid { grid-template-columns: repeat(2, 1fr); }
   .level-card { min-height: 146px; }
-  .char-grid { grid-template-columns: repeat(2, 1fr); }
+  .char-grid { grid-template-columns: repeat(3, 1fr); }
   .outfit-grid { grid-template-columns: 1fr; }
   .how-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 600px) {
+  .char-grid { grid-template-columns: 1fr; }
   .panel { padding: 18px; }
   .title-block { padding: 0 0 4vh 0; }
   .tagline { font-size: 15px; }

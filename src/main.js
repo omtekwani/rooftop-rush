@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import './style.css';
-import { LEVELS, DEMO, DIFFICULTIES, getLevelConfig, getDailyChallenge } from './levels.js';
+import { WORLDS, getWorldLevels, LEVELS, DEMO, DIFFICULTIES, getLevelConfig, getDailyChallenge } from './levels.js';
 import { store, todayKey, yesterdayKey } from './store.js';
 import { getOrder, getReview } from './ai.js';
 import { sfx } from './audio.js';
@@ -18,7 +18,7 @@ import {
   makeGlowTexture,
   buildingGeometry,
 } from './textures.js';
-import { makeCourier, poseCourier } from './courier.js';
+import { makeCourier, makeSpriteCourier, poseCourier } from './courier.js';
 
 // ---------------------------------------------------------------- constants
 const LANES = [-2.5, 0, 2.5];
@@ -99,7 +99,7 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// ---------------------------------------------------------------- sky & light
+// ---------------------------------------------------------------- sky, landmarks & light
 const skyU = {
   top: { value: new THREE.Color() },
   mid: { value: new THREE.Color() },
@@ -130,10 +130,7 @@ scene.add(sky);
 
 const sunGlowMat = new THREE.SpriteMaterial({
   map: makeGlowTexture('rgba(255,216,144,0.85)', 'rgba(255,100,60,0)'),
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-  fog: false,
-  toneMapped: false,
+  blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false,
 });
 const sunGlow = new THREE.Sprite(sunGlowMat);
 sunGlow.scale.set(125, 125, 1);
@@ -152,37 +149,79 @@ scene.add(hemi);
 const sunLight = new THREE.DirectionalLight(0xffa070, 2.2);
 scene.add(sunLight, sunLight.target);
 
-// Distant Tokyo-Tower-style silhouette
-const tower = new THREE.Group();
+// Tokyo Landmark: Tokyo Tower silhouette
+const tokyoTower = new THREE.Group();
 {
   const red = new THREE.MeshBasicMaterial({ color: 0xff5a2a, fog: false, toneMapped: false, wireframe: true });
   const solid = new THREE.MeshBasicMaterial({ color: 0xff7a3a, fog: false, toneMapped: false });
   const cone = new THREE.Mesh(new THREE.ConeGeometry(20, 150, 4, 10, true), red);
   cone.position.y = 75;
-  tower.add(cone);
+  tokyoTower.add(cone);
   const deck1 = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 5, 4), solid);
   deck1.position.y = 52;
   const deck2 = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 3, 4), solid);
   deck2.position.y = 100;
   const tip = new THREE.Mesh(new THREE.SphereGeometry(1.6, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false }));
   tip.position.y = 151;
-  tower.add(deck1, deck2, tip);
-  tower.userData.tip = tip;
+  tokyoTower.add(deck1, deck2, tip);
+  tokyoTower.userData.tip = tip;
 }
-scene.add(tower);
+scene.add(tokyoTower);
 
-const SKY_KEYS = [
-  [0.0, '#3d3a8f', '#ff9a5c', '#ffcf8a'],
-  [0.45, '#2b2266', '#ff5c7a', '#9a3a6e'],
-  [0.75, '#140f3a', '#6a2c7a', '#2c1645'],
-  [1.0, '#05061a', '#1c1442', '#0b0920'],
-].map(([p, t, m, b]) => ({ p, t: new THREE.Color(t), m: new THREE.Color(m), b: new THREE.Color(b) }));
+// Mumbai Landmark: Bandra-Worli Sea Link twin cable-stayed pylons + golden stay cables
+const seaLink = new THREE.Group();
+{
+  const pylonMat = new THREE.MeshBasicMaterial({ color: 0xffb347, fog: false, toneMapped: false });
+  const cableMat = new THREE.MeshBasicMaterial({ color: 0xffe29a, fog: false, toneMapped: false });
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const pylonSpecs = [];
+  const cableSpecs = [];
+  for (const px of [-48, 48]) {
+    // Twin A-frame inclined legs meeting at apex y=126
+    pylonSpecs.push(
+      { geo: box, p: [px - 6, 62, 0], r: [0, 0, -0.095], s: [2.6, 126, 2.6] },
+      { geo: box, p: [px + 6, 62, 0], r: [0, 0, 0.095], s: [2.6, 126, 2.6] },
+      { geo: box, p: [px, 34, 0], s: [14, 2.6, 2.8] },
+      { geo: box, p: [px, 82, 0], s: [8, 2.2, 2.6] },
+    );
+    // Fan of radiating stay cables from top of pylon to bridge deck (y=26)
+    for (const dx of [-36, -26, -16, 16, 26, 36]) {
+      const x1 = px, y1 = 118;
+      const x2 = px + dx, y2 = 26;
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      const ang = Math.atan2(x2 - x1, y1 - y2);
+      cableSpecs.push({ geo: box, p: [(x1 + x2) / 2, (y1 + y2) / 2, 0], r: [0, 0, ang], s: [0.45, len, 0.45] });
+    }
+  }
+  // Bridge road deck spanning across the horizon
+  pylonSpecs.push({ geo: box, p: [0, 25, 0], s: [200, 2.6, 4] });
+  seaLink.add(new THREE.Mesh(mergeParts(pylonSpecs), pylonMat));
+  seaLink.add(new THREE.Mesh(mergeParts(cableSpecs), cableMat));
+  const tipL = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false }));
+  tipL.position.set(-48, 127, 0);
+  const tipR = tipL.clone();
+  tipR.position.set(48, 127, 0);
+  seaLink.add(tipL, tipR);
+  seaLink.userData.tips = [tipL, tipR];
+  box.dispose();
+  seaLink.visible = false;
+}
+scene.add(seaLink);
+
+const skyKeysByWorld = {};
+for (const wid of Object.keys(WORLDS)) {
+  skyKeysByWorld[wid] = WORLDS[wid].skyKeys.map(([p, t, m, b]) => ({
+    p, t: new THREE.Color(t), m: new THREE.Color(m), b: new THREE.Color(b),
+  }));
+}
+let activeWorldId = 'tokyo';
+let activeSkyKeys = skyKeysByWorld.tokyo;
 
 const tmpA = new THREE.Color(), tmpB = new THREE.Color();
 function lerpKey(p, field, out) {
   let i = 0;
-  while (i < SKY_KEYS.length - 2 && p > SKY_KEYS[i + 1].p) i++;
-  const a = SKY_KEYS[i], b = SKY_KEYS[i + 1];
+  while (i < activeSkyKeys.length - 2 && p > activeSkyKeys[i + 1].p) i++;
+  const a = activeSkyKeys[i], b = activeSkyKeys[i + 1];
   const t = clamp((p - a.p) / (b.p - a.p), 0, 1);
   return out.lerpColors(a[field], b[field], t);
 }
@@ -208,14 +247,27 @@ function applyTimeOfDay(p) {
 
 // ---------------------------------------------------------------- materials & shared geometries
 const toonGrad = makeToonGradient();
-const roofTex = makeRoofTexture();
+const roofTexByWorld = {
+  tokyo: makeRoofTexture([63, 57, 84], 'rgba(255, 225, 160, 0.14)'),
+  mumbai: makeRoofTexture([96, 70, 66], 'rgba(255, 205, 75, 0.26)'),
+};
 const acTex = makeAcTexture();
-const boostGlowMat = new THREE.SpriteMaterial({
-  map: makeGlowTexture('rgba(57,243,255,0.95)', 'rgba(57,243,255,0)'),
-  blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
-});
+const texLoader = new THREE.TextureLoader();
+const magnetTex = texLoader.load('/pickups/magnet.webp');
+magnetTex.colorSpace = THREE.SRGBColorSpace;
+
+const boostGlowByWorld = {
+  tokyo: new THREE.SpriteMaterial({
+    map: makeGlowTexture('rgba(57,243,255,0.95)', 'rgba(57,243,255,0)'),
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  }),
+  mumbai: new THREE.SpriteMaterial({
+    map: makeGlowTexture('rgba(57,255,136,0.95)', 'rgba(57,255,136,0)'),
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  }),
+};
 const magnetGlowMat = new THREE.SpriteMaterial({
-  map: makeGlowTexture('rgba(255,61,139,0.9)', 'rgba(255,61,139,0)'),
+  map: makeGlowTexture('rgba(195,255,65,0.88)', 'rgba(255,50,50,0)'),
   blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
 });
 const doubleGlowMat = new THREE.SpriteMaterial({
@@ -228,7 +280,7 @@ const shieldGlowMat = new THREE.SpriteMaterial({
 });
 
 const mats = {
-  roof: new THREE.MeshToonMaterial({ color: 0xffffff, map: roofTex, gradientMap: toonGrad }),
+  roof: new THREE.MeshToonMaterial({ color: 0xffffff, map: roofTexByWorld.tokyo, gradientMap: toonGrad }),
   roofLine: new THREE.MeshBasicMaterial({ color: 0x2b2740 }),
   edgeCyan: new THREE.MeshBasicMaterial({ color: 0x3ff0ff, toneMapped: false }),
   edgePink: new THREE.MeshBasicMaterial({ color: 0xff3d8b, toneMapped: false }),
@@ -240,7 +292,9 @@ const mats = {
   tankBand: new THREE.MeshToonMaterial({ color: 0x3a7bd5, gradientMap: toonGrad }),
   coin: new THREE.MeshStandardMaterial({ color: 0xffc93a, emissive: 0xff9a00, emissiveIntensity: 0.8, metalness: 0.5, roughness: 0.35 }),
   boost: new THREE.MeshBasicMaterial({ color: 0x39f3ff, toneMapped: false }),
-  magnet: new THREE.MeshBasicMaterial({ color: 0xff3d8b, toneMapped: false }),
+  magnetCard: new THREE.MeshBasicMaterial({
+    map: magnetTex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, toneMapped: false,
+  }),
   double: new THREE.MeshBasicMaterial({ color: 0xffd23a, toneMapped: false }),
   shield: new THREE.MeshBasicMaterial({ color: 0x7dffb0, toneMapped: false }),
   cable: new THREE.MeshBasicMaterial({ color: 0xffe14d, toneMapped: false }),
@@ -263,7 +317,7 @@ const geos = {
   coin: new THREE.CylinderGeometry(0.32, 0.32, 0.08, 16).rotateX(Math.PI / 2),
   boost: new THREE.OctahedronGeometry(0.42),
   boostRing: new THREE.TorusGeometry(0.62, 0.05, 8, 24),
-  magnet: new THREE.TorusGeometry(0.38, 0.12, 8, 18, Math.PI * 1.25),
+  magnetCard: new THREE.PlaneGeometry(1.22, 1.22),
   doubleGem: new THREE.OctahedronGeometry(0.46),
   shieldOrb: new THREE.IcosahedronGeometry(0.44, 0),
   vent: new THREE.BoxGeometry(0.6, 0.5, 0.6),
@@ -286,7 +340,6 @@ const geos = {
     { geo: unitBoxGeo, p: [4.7, 2.1, 0], s: [0.2, 4.2, 0.2] },
     { geo: unitBoxGeo, p: [0, 4.1, 0], s: [9.6, 0.2, 0.2] },
   ]),
-  // Longer 5-chevron telegraph (13+ m warning before zip-line gap)
   zipChevrons: mergeParts([0, 1, 2, 3, 4].flatMap((i) => [-1, 1].map((s) => ({
     geo: chevGeo, p: [s * 0.38, 0.02, 2.6 + i * 2.5], r: [0, s * 0.6, 0],
   })))),
@@ -313,50 +366,63 @@ for (const tex of winTextures) {
   }
 }
 
-// Bilingual Tokyo signage (Japanese + crisp English subtitles)
-const NEON_SIGNS = [
-  ['ラーメン', 'RAMEN', '#ff3d8b'],
-  ['配達', 'DELIVERY', '#3ff0ff'],
-  ['カラオケ', 'KARAOKE', '#ffe14d'],
-  ['ゲーム', 'ARCADE', '#ff8a3d'],
-  ['寿司', 'SUSHI', '#9dff5a'],
-  ['東京', 'TOKYO', '#b18cff'],
-  ['カフェ', 'CAFE', '#3ff0ff'],
-  ['24H', 'OPEN 24H', '#ffe14d'],
-  ['居酒屋', 'IZAKAYA', '#ff3d8b'],
-  ['ネオン', 'NEON', '#b18cff'],
-];
-const signTextures = NEON_SIGNS.map(([jp, en, col]) => makeSignTexture(jp, en, col));
-const signMats = signTextures.map((map) => {
-  const m = new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false, side: THREE.DoubleSide });
-  m.userData.aspect = map.userData.aspect;
-  return m;
-});
+// Per-world bilingual signage (Tokyo JP+EN & Mumbai Hindi+EN!)
+const worldSignAssets = {};
+for (const wid of Object.keys(WORLDS)) {
+  const w = WORLDS[wid];
+  const sTex = w.signs.map(([nat, en, col]) => makeSignTexture(nat, en, col));
+  const sMats = sTex.map((map) => {
+    const m = new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false, side: THREE.DoubleSide });
+    m.userData.aspect = map.userData.aspect;
+    return m;
+  });
+  const bTex = w.banners.map(([nat, en, col]) => makeBannerTexture(nat, en, col, { slideTip: true }));
+  const bMats = bTex.map((map) => new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+  const [fNat, fEn, fCol] = w.finish;
+  const fTex = makeBannerTexture(fNat, fEn, fCol, { w: 1024, h: 192, size: 74, slideTip: false });
+  const fMat = new THREE.MeshBasicMaterial({ map: fTex, toneMapped: false, side: THREE.DoubleSide });
+  worldSignAssets[wid] = { sTex, sMats, bTex, bMats, fTex, fMat };
+}
 
-const BANNERS = [
-  ['ラーメン', 'RAMEN', '#ff3d8b'],
-  ['カラオケ', 'KARAOKE', '#3ff0ff'],
-  ['セール', 'SALE', '#ffe14d'],
-  ['ゲーム', 'ARCADE', '#9dff5a'],
-];
-const bannerTextures = BANNERS.map(([jp, en, col]) => makeBannerTexture(jp, en, col, { slideTip: true }));
-const bannerMats = bannerTextures.map((map) => new THREE.MeshBasicMaterial({ map, toneMapped: false }));
-
-const finishTex = makeBannerTexture('配達', 'DELIVERY', '#ffe14d', { w: 1024, h: 192, size: 78, slideTip: false });
-const finishMat = new THREE.MeshBasicMaterial({ map: finishTex, toneMapped: false, side: THREE.DoubleSide });
-
-// Re-bake bilingual canvas textures once Google Fonts finish loading Noto Sans JP
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(() => {
-    for (let i = 0; i < signTextures.length; i++) {
-      const [jp, en, col] = NEON_SIGNS[i];
-      redrawSignTexture(signTextures[i], jp, en, col);
+    for (const wid of Object.keys(WORLDS)) {
+      const w = WORLDS[wid];
+      const a = worldSignAssets[wid];
+      for (let i = 0; i < a.sTex.length; i++) {
+        const [nat, en, col] = w.signs[i];
+        redrawSignTexture(a.sTex[i], nat, en, col);
+      }
+      for (let i = 0; i < a.bTex.length; i++) {
+        const [nat, en, col] = w.banners[i];
+        redrawBannerTexture(a.bTex[i], nat, en, col, { slideTip: true });
+      }
+      const [fNat, fEn, fCol] = w.finish;
+      redrawBannerTexture(a.fTex, fNat, fEn, fCol, { w: 1024, h: 192, size: 74, slideTip: false });
     }
-    for (let i = 0; i < bannerTextures.length; i++) {
-      const [jp, en, col] = BANNERS[i];
-      redrawBannerTexture(bannerTextures[i], jp, en, col, { slideTip: true });
-    }
-    redrawBannerTexture(finishTex, '配達', 'DELIVERY', '#ffe14d', { w: 1024, h: 192, size: 78, slideTip: false });
+  });
+}
+
+function applyWorldTheme(worldId) {
+  const wid = WORLDS[worldId] ? worldId : 'tokyo';
+  activeWorldId = wid;
+  const w = WORLDS[wid];
+  activeSkyKeys = skyKeysByWorld[wid];
+  lastTodP = -1;
+  mats.roof.map = roofTexByWorld[wid];
+  mats.roof.needsUpdate = true;
+  mats.edgeCyan.color.setHex(w.edgeA);
+  mats.edgePink.color.setHex(w.edgeB);
+  mats.tank.color.setHex(w.tankColor);
+  mats.tankBand.color.setHex(w.tankBandColor);
+  mats.boost.color.setHex(w.boostHex);
+  tokyoTower.visible = w.landmark === 'tokyo-tower';
+  seaLink.visible = w.landmark === 'sea-link';
+  DEMO.world = wid;
+  $('title-kicker').textContent = w.kicker;
+  $('title-tagline').textContent = w.tagline;
+  document.querySelectorAll('.world-tab').forEach((btn) => {
+    btn.toggleAttribute('data-active', btn.dataset.world === wid);
   });
 }
 
@@ -394,7 +460,7 @@ function placeCityBuilding(b, dPos) {
   cityDirty[b.groupIdx] = true;
 
   if (near && Math.random() < 0.6) {
-    const m = pick(signMats);
+    const m = pick(worldSignAssets[activeWorldId].sMats);
     b.sign.material = m;
     const w = 1.9;
     b.sign.scale.set(w, w / m.userData.aspect, 1);
@@ -437,7 +503,7 @@ function initCity() {
     const groupIdx = i % cityPresets.length;
     const preset = cityPresets[groupIdx];
     const slot = slotCounters[groupIdx]++;
-    const sign = new THREE.Mesh(geos.sign, signMats[0]);
+    const sign = new THREE.Mesh(geos.sign, worldSignAssets.tokyo.sMats[0]);
     sign.visible = false;
     sign.matrixAutoUpdate = false;
     scene.add(sign);
@@ -458,7 +524,7 @@ function resetCity() {
   flushCityInstances();
 }
 
-// ---------------------------------------------------------------- dynamic player courier
+// ---------------------------------------------------------------- dynamic player courier (3D or Sprite!)
 let courier = null;
 function getCharDef(id) {
   return avatarData.characters.find((c) => c.id === id) || avatarData.characters[0];
@@ -472,14 +538,18 @@ function rebuildPlayerCourier() {
   const ch = getCharDef(p.selectedChar);
   const outfit = getOutfitDef(p.selectedOutfit);
   const useOutfit = outfit.charId === ch.id ? outfit : getOutfitDef(ch.defaultOutfit);
-  const colors = { ...ch.palette, ...useOutfit.palette };
   if (courier) scene.remove(courier.group);
-  courier = makeCourier(colors, {
-    hairStyle: ch.hairStyle,
-    accessory: ch.accessory,
-    badgeTop: ch.badgeTop,
-    badgeBottom: ch.badgeBottom,
-  });
+  if (ch.rig === 'sprite') {
+    courier = makeSpriteCourier(ch.atlas, useOutfit.tint || '#ffffff');
+  } else {
+    const colors = { ...ch.palette, ...useOutfit.palette };
+    courier = makeCourier(colors, {
+      hairStyle: ch.hairStyle,
+      accessory: ch.accessory,
+      badgeTop: ch.badgeTop,
+      badgeBottom: ch.badgeBottom,
+    });
+  }
   scene.add(courier.group);
   renderer.compile(scene, camera);
 }
@@ -597,7 +667,7 @@ function addFinish(d) {
   const g = new THREE.Group();
   g.position.z = -d;
   g.add(new THREE.Mesh(geos.finishPosts, mats.edgeCyan));
-  const banner = new THREE.Mesh(geos.finishBanner, finishMat);
+  const banner = new THREE.Mesh(geos.finishBanner, worldSignAssets[activeWorldId].fMat);
   banner.position.set(0, 5.2, 0);
   g.add(banner);
   const pad = new THREE.Mesh(geos.unit, mats.cable);
@@ -605,7 +675,14 @@ function addFinish(d) {
   pad.position.y = 0.02;
   g.add(pad);
   freezeStatic(g);
-  const npc = makeCourier({ jacket: '#3a7bd5', hair: '#ff7ab8', band: '#ff3d8b' }, { isNpc: true, hairStyle: 'bob', accessory: 'visor' });
+  const npcColors = activeWorldId === 'mumbai'
+    ? { jacket: '#f59e0b', hair: '#1f1618', skin: '#c98b5b', band: '#ff2e7a' }
+    : { jacket: '#3a7bd5', hair: '#ff7ab8', band: '#ff3d8b' };
+  const npc = makeCourier(npcColors, {
+    isNpc: true,
+    hairStyle: activeWorldId === 'mumbai' ? 'spiky' : 'bob',
+    accessory: activeWorldId === 'mumbai' ? 'bandana' : 'visor',
+  });
   npc.group.position.set(0, 0, -9);
   npc.group.rotation.y = Math.PI;
   g.add(npc.group);
@@ -655,8 +732,8 @@ function placePattern(d) {
       addPickup(d, ln, 1.0, 'boost');
       nextBoostD = d + rand(boostStep, boostStep + 22);
     } else if (d >= nextPowerD) {
-      addPickup(d, ln, 1.05, pick(['magnet', 'double', 'shield']));
-      nextPowerD = d + rand(95, 140);
+      addPickup(d, ln, 1.08, pick(['magnet', 'magnet', 'double', 'shield']));
+      nextPowerD = d + rand(80, 125);
     } else {
       const coinStep = L.daily && L.daily.mod.id === 'coin-rain' ? 1.5 : 2;
       for (let k = d - 6; k <= d + 4; k += coinStep) addPickup(k, ln, 0.9, 'coin');
@@ -684,7 +761,7 @@ function addObstacle(d, lane, type) {
     hit = { y0: 0, y1: 1.0, depth: 1.1, halfW: 0.85 };
   } else if (type === 'high') {
     mesh.add(new THREE.Mesh(geos.signPoles, mats.pole));
-    const bm = pick(bannerMats);
+    const bm = pick(worldSignAssets[activeWorldId].bMats);
     const board = new THREE.Mesh(geos.board, [mats.pole, mats.pole, mats.pole, mats.pole, bm, mats.pole]);
     board.position.y = 1.85;
     mesh.add(board);
@@ -730,13 +807,14 @@ function addPickup(d, lane, y, type) {
     if (type === 'boost') {
       mesh.add(new THREE.Mesh(geos.boost, mats.boost));
       mesh.add(new THREE.Mesh(geos.boostRing, mats.boost));
-      const glow = new THREE.Sprite(boostGlowMat);
+      const glow = new THREE.Sprite(boostGlowByWorld[activeWorldId] || boostGlowByWorld.tokyo);
       glow.scale.set(2.3, 2.3, 1);
       mesh.add(glow);
     } else if (type === 'magnet') {
-      mesh.add(new THREE.Mesh(geos.magnet, mats.magnet));
+      // Custom glossy red & lime-green U-magnet sprite!
+      mesh.add(new THREE.Mesh(geos.magnetCard, mats.magnetCard));
       const glow = new THREE.Sprite(magnetGlowMat);
-      glow.scale.set(2.1, 2.1, 1);
+      glow.scale.set(2.3, 2.3, 1);
       mesh.add(glow);
     } else if (type === 'double') {
       mesh.add(new THREE.Mesh(geos.doubleGem, mats.double));
@@ -827,6 +905,7 @@ function zipAt(d) {
 }
 
 function resetRun(level) {
+  if (level.world && level.world !== activeWorldId) applyWorldTheme(level.world);
   clearWorld();
   const diff = level.diff || DIFFICULTIES.medium;
   Object.assign(state, {
@@ -840,7 +919,7 @@ function resetRun(level) {
     coins: 0, coinsTotal: 0, endT: 0, outcome: null, shake: 0, hintT: 0, popT: 0, goHideT: 0,
   });
   nextBoostD = 45;
-  nextPowerD = 90;
+  nextPowerD = 72;
   finishPlaced = false;
   lastTodP = -1;
   addRoof(-25, 70, { empty: true });
@@ -931,6 +1010,10 @@ function starsHtml(n, total = 5) {
   return s;
 }
 
+function starKeyFor(worldId, levelId) {
+  return worldId === 'tokyo' ? String(levelId) : `${worldId}-${levelId}`;
+}
+
 function syncWallets() {
   const p = store.load();
   $('title-coins').textContent = String(p.coins);
@@ -955,11 +1038,25 @@ function showPop(text) {
   state.popT = 0.78;
 }
 
+function switchWorld(worldId) {
+  const wid = WORLDS[worldId] ? worldId : 'tokyo';
+  store.update((s) => { s.world = wid; });
+  applyWorldTheme(wid);
+  if (state.mode === 'menu') resetRun(DEMO);
+}
+
 function renderLevels() {
   const prog = store.load();
+  const wid = prog.world || 'tokyo';
+  if (wid !== activeWorldId) switchWorld(wid);
+  const w = WORLDS[wid];
+  const worldLevels = getWorldLevels(wid);
+  const unlocked = (prog.unlockedByWorld && prog.unlockedByWorld[wid]) || 1;
   syncWallets();
-  const daily = getDailyChallenge(todayKey());
-  const dailyDone = prog.dailyDoneDay === daily.dateStr;
+  $('levels-heading').textContent = `Choose a district · ${w.name}`;
+
+  const daily = getDailyChallenge(todayKey(), wid);
+  const dailyDone = prog.dailyDoneDay === `${daily.dateStr}:${wid}` || prog.dailyDoneDay === daily.dateStr;
   $('daily-title').textContent = `${daily.district} (${daily.jp}) · ${daily.mod.label}`;
   $('daily-desc').textContent = dailyDone
     ? `Completed today · +${daily.bonusCoins} bonus banked`
@@ -968,31 +1065,32 @@ function renderLevels() {
 
   const grid = $('level-grid');
   grid.innerHTML = '';
-  for (const L of LEVELS) {
-    const locked = L.id > prog.unlocked;
+  for (const L of worldLevels) {
+    const locked = L.id > unlocked;
+    const stCount = prog.stars[starKeyFor(wid, L.id)] || 0;
     const b = document.createElement('button');
     b.className = 'level-card';
     b.disabled = locked;
     b.innerHTML = `<span class="num">District ${L.id}</span><span class="jp">${L.jp}</span><span class="name">${L.district}</span>
-      <span class="lvstars">${starsHtml(prog.stars[L.id] || 0)}</span>
+      <span class="lvstars">${starsHtml(stCount)}</span>
       <span class="meta">${locked ? `Deliver in district ${L.id - 1} to unlock` : `${L.distance} m · ${L.time}s base`}</span>`;
     b.addEventListener('click', () => openOrder(L, null));
     grid.appendChild(b);
   }
 
-  // Compact local personal-best summary strip
-  const entries = Object.entries(prog.best);
+  const entries = Object.entries(prog.best).filter(([k]) => (wid === 'tokyo' ? !k.includes(':') : k.startsWith(`${wid}:`)));
   const strip = $('best-strip');
   if (entries.length) {
     entries.sort((a, b) => (b[1].coins || 0) - (a[1].coins || 0));
-    const [key, rec] = entries[0];
-    const [idStr, diffId] = key.split('-');
-    const lv = LEVELS[parseInt(idStr, 10) - 1];
+    const [rawKey, rec] = entries[0];
+    const cleanKey = rawKey.includes(':') ? rawKey.split(':')[1] : rawKey;
+    const [idStr, diffId] = cleanKey.split('-');
+    const lv = worldLevels[parseInt(idStr, 10) - 1];
     strip.textContent = lv
-      ? `Personal best: ${lv.district} (${diffId}) — ${rec.timeLeft.toFixed(1)}s left · ${rec.coins} coins`
+      ? `Personal best (${w.name}): ${lv.district} (${diffId}) — ${rec.timeLeft.toFixed(1)}s left · ${rec.coins} coins`
       : '';
   } else {
-    strip.textContent = 'Finish any district to record your personal best.';
+    strip.textContent = `Finish any ${w.name} district to record your personal best.`;
   }
 
   show('screen-levels');
@@ -1107,7 +1205,8 @@ async function openOrder(level, daily = null) {
   state.pendingBaseLevel = level;
   state.pendingDaily = daily;
   state.pendingLevel = getLevelConfig(level, store.load().difficulty, daily);
-  $('order-tag').textContent = daily ? `Daily · ${daily.mod.label}` : `District ${level.id}`;
+  const wName = (WORLDS[level.world] || WORLDS.tokyo).name;
+  $('order-tag').textContent = daily ? `${wName} Daily · ${daily.mod.label}` : `${wName} · District ${level.id}`;
   $('btn-start').disabled = true;
   $('order-loading').hidden = false;
   $('order-body').hidden = true;
@@ -1276,7 +1375,6 @@ function updateRun(dt) {
   if (state.slideT > 0) state.slideT -= dt;
   if (state.jumpBufT > 0) state.jumpBufT -= dt;
 
-  // Vertical movement, ground, jump buffer, zip lines
   const z = state.zip;
   if (z) {
     if (state.dist >= z.d1 + 0.5) {
@@ -1322,7 +1420,6 @@ function updateRun(dt) {
     }
   }
 
-  // Obstacles (forgiving hitboxes + near-miss bonus + sorted early-exit)
   if (!state.falling) {
     const ph = state.slideT > 0 ? 0.85 : 1.75;
     for (let i = 0; i < obstacles.length; i++) {
@@ -1333,7 +1430,6 @@ function updateRun(dt) {
       if (dd <= o.depth / 2 + 0.12 && dx <= o.halfW + 0.18 && state.y + ph > o.y0 && state.y < o.y1) {
         if (state.invulnT <= 0 && handleObstacleHit(o)) return crash();
       } else if (!o.nearAwarded && o.d < state.dist - 0.3 && dd < 2.2) {
-        // Near-miss reward when passing very close horizontally or clearing right above/below
         if (dx < o.halfW + 0.72 && state.y + ph > o.y0 - 0.15 && state.y < o.y1 + 0.45) {
           o.nearAwarded = true;
           const bonus = 5 * state.combo;
@@ -1347,7 +1443,6 @@ function updateRun(dt) {
     }
   }
 
-  // Pickups (Magnet NEVER mutates p.d so sorted early-exit remains exact!)
   const cyP = state.y + (state.slideT > 0 ? 0.4 : 0.9);
   const magActive = state.magnetT > 0;
   for (let i = 0; i < pickups.length; i++) {
@@ -1366,7 +1461,7 @@ function updateRun(dt) {
       sfx.coin();
     } else {
       scene.remove(p.mesh);
-      if (p.type === 'boost') { state.boostT = 3; sfx.boost(); showPop('BOOST!'); }
+      if (p.type === 'boost') { state.boostT = 3; sfx.boost(); showPop(activeWorldId === 'mumbai' ? 'CHAI TURBO!' : 'BOOST!'); }
       else if (p.type === 'magnet') { state.magnetT = 7; sfx.magnet(); showPop('MAGNET!'); }
       else if (p.type === 'double') { state.doubleT = 8; sfx.doubleCoins(); showPop('2× COINS!'); }
       else if (p.type === 'shield') {
@@ -1390,8 +1485,8 @@ function updateRun(dt) {
 }
 
 const HINTS = {
-  low: ['Jump over AC units', 'Swipe up to jump over AC units'],
-  high: ['Slide under neon signs', 'Swipe down to slide under signs'],
+  low: ['Jump over rooftop units', 'Swipe up to jump over rooftop units'],
+  high: ['Slide under signboards', 'Swipe down to slide under signs'],
   block: ['Water tanks: change lane', 'Water tanks: swipe to change lane'],
   zip: ['Zip line: get in the yellow cable lane', 'Zip line: get in the yellow cable lane'],
   gap: ['Jump across the gap', 'Swipe up to jump the gap'],
@@ -1512,6 +1607,9 @@ async function showResult() {
   $('hud-pop').hidden = true;
   state.goHideT = 0;
   const L = state.level;
+  const wid = L.world || 'tokyo';
+  const worldLevels = getWorldLevels(wid);
+  const wName = (WORLDS[wid] || WORLDS.tokyo).name;
   const diff = L.diff || DIFFICULTIES.medium;
   const o = state.outcome;
   const timeLeft = Math.max(0, L.time - state.elapsed);
@@ -1527,20 +1625,24 @@ async function showResult() {
     const today = todayKey();
     const yest = yesterdayKey();
     store.update((prog) => {
-      prog.unlocked = Math.max(prog.unlocked, Math.min(LEVELS.length, L.id + 1));
-      prog.stars[L.id] = Math.max(prog.stars[L.id] || 0, stars);
+      const curU = (prog.unlockedByWorld && prog.unlockedByWorld[wid]) || 1;
+      prog.unlockedByWorld[wid] = Math.max(curU, Math.min(worldLevels.length, L.id + 1));
+      if (wid === 'tokyo') prog.unlocked = prog.unlockedByWorld.tokyo;
+      const sk = starKeyFor(wid, L.id);
+      prog.stars[sk] = Math.max(prog.stars[sk] || 0, stars);
+      const dailyKey = `${today}:${wid}`;
       if (L.daily) {
         const mult = L.daily.mod.coinMult || 1;
         banked = Math.round(banked * mult);
-        if (prog.dailyDoneDay !== today) {
+        if (prog.dailyDoneDay !== dailyKey) {
           banked += L.daily.bonusCoins;
-          prog.dailyDoneDay = today;
-          prog.streak.count = prog.streak.lastDay === yest ? prog.streak.count + 1 : 1;
+          prog.dailyDoneDay = dailyKey;
+          prog.streak.count = prog.streak.lastDay === yest || prog.streak.lastDay === today ? Math.max(1, prog.streak.count + (prog.streak.lastDay === yest ? 1 : 0)) : 1;
           prog.streak.lastDay = today;
           bonusText = `Daily complete! +${L.daily.bonusCoins} coins · 🔥 ${prog.streak.count} day streak`;
         }
       }
-      const bKey = `${L.id}-${diff.id}`;
+      const bKey = wid === 'tokyo' ? `${L.id}-${diff.id}` : `${wid}:${L.id}-${diff.id}`;
       const prev = prog.best[bKey];
       if (!prev || timeLeft > prev.timeLeft || banked > prev.coins) {
         prog.best[bKey] = {
@@ -1555,18 +1657,20 @@ async function showResult() {
       bonusText = `${diff.label} ×${diff.coinMult} · ${state.nearMisses} near-miss bonus(es)!`;
     }
   } else {
-    // Players still keep half their collected coins on failed runs so progress feels rewarding!
     banked = Math.round(state.coins * 0.5);
     if (banked > 0) store.update((prog) => { prog.coins += banked; });
   }
 
+  const winTitle = wid === 'mumbai'
+    ? (L.id === worldLevels.length ? 'Mumbai Vada Pav King!' : 'Hot Vada Pav delivered!')
+    : (L.id === worldLevels.length ? 'Tokyo is yours!' : 'Package delivered!');
   const titles = {
-    delivered: ['Delivered', L.id === LEVELS.length ? 'Tokyo is yours!' : 'Package delivered!'],
+    delivered: ['Delivered', winTitle],
     crashed: ['Run over', 'Wiped out'],
     fell: ['Run over', 'Missed the jump'],
     late: ['Run over', 'Too late. It got dark.'],
   };
-  $('result-kicker').textContent = `${titles[o][0]} · ${diff.label}`;
+  $('result-kicker').textContent = `${wName} · ${titles[o][0]} · ${diff.label}`;
   $('result-title').textContent = titles[o][1];
   $('result-stars').innerHTML = o === 'delivered' ? starsHtml(stars, diff.maxStars) : '';
   $('res-dist').textContent = `${Math.floor(Math.min(state.dist, L.distance))} m`;
@@ -1576,7 +1680,7 @@ async function showResult() {
   bEl.hidden = !bonusText;
   bEl.textContent = bonusText;
 
-  $('btn-next').hidden = !(o === 'delivered' && L.id < LEVELS.length && !L.daily);
+  $('btn-next').hidden = !(o === 'delivered' && L.id < worldLevels.length && !L.daily);
   $('review-name').textContent = state.order ? state.order.customer : 'Customer';
   $('review-source').textContent = '';
   $('review-text').textContent = 'Customer is typing…';
@@ -1601,7 +1705,6 @@ const camTarget = new THREE.Vector3();
 function updateVisuals(dt) {
   const z = -state.dist;
   courier.group.position.set(state.x, state.y, z);
-  // Subtle blink during post-shield/stumble invulnerability
   courier.group.visible = state.invulnT > 0 ? Math.floor(state.invulnT * 14) % 2 === 0 : true;
   if (courier.shield) courier.shield.visible = state.shieldCharges > 0;
 
@@ -1613,7 +1716,12 @@ function updateVisuals(dt) {
   else if (state.zip) pose = 'zip';
   else if (state.slideT > 0) pose = 'slide';
   else if (!state.grounded) pose = 'air';
-  if (state.mode !== 'paused') poseCourier(courier, pose, state.anim, dt, state.speed);
+  if (state.mode !== 'paused') {
+    poseCourier(courier, pose, state.anim, dt, state.speed, {
+      laneDelta: LANES[state.lane] - state.x,
+      vy: state.vy,
+    });
+  }
 
   const g = groundAt(state.dist);
   shadow.visible = g !== null && state.y > -0.5;
@@ -1645,6 +1753,11 @@ function updateVisuals(dt) {
       dummy.updateMatrix();
       coinInst.setMatrixAt(p.slot, dummy.matrix);
       coinsMoved = true;
+    } else if (p.type === 'magnet') {
+      // Gentle bob + playful tilt so the red & lime-green U-magnet always reads crisply!
+      p.mesh.position.y = p.y + Math.sin(state.anim * 4.2 + p.d) * 0.14;
+      p.mesh.rotation.z = Math.sin(state.anim * 3.2 + p.d) * 0.22;
+      p.mesh.rotation.y = Math.sin(state.anim * 2.2 + p.d) * 0.38;
     } else {
       p.mesh.rotation.y += dt * 3;
       p.mesh.position.y = p.y + Math.sin(state.anim * 4 + p.d) * 0.12;
@@ -1686,8 +1799,17 @@ function updateVisuals(dt) {
   sunGlow.position.set(sunDisc.position.x, sunDisc.position.y, sunDisc.position.z - 2);
   sunLight.position.set(camera.position.x - 40, 30 + elev * 200, camera.position.z - 60);
   sunLight.target.position.set(camera.position.x, 0, camera.position.z - 10);
-  tower.position.set(camera.position.x + 130, -60, camera.position.z - 430);
-  tower.userData.tip.visible = Math.sin(state.anim * 4) > 0;
+
+  const blinkOn = Math.sin(state.anim * 4) > 0;
+  if (tokyoTower.visible) {
+    tokyoTower.position.set(camera.position.x + 130, -60, camera.position.z - 430);
+    tokyoTower.userData.tip.visible = blinkOn;
+  }
+  if (seaLink.visible) {
+    seaLink.position.set(camera.position.x + 95, -52, camera.position.z - 420);
+    seaLink.userData.tips[0].visible = blinkOn;
+    seaLink.userData.tips[1].visible = !blinkOn;
+  }
 
   if (state.hintT > 0) {
     state.hintT -= dt;
@@ -1734,8 +1856,17 @@ $('btn-levels-back').addEventListener('click', () => { syncWallets(); show('scre
 $('btn-order-back').addEventListener('click', () => { orderToken++; renderLevels(); });
 $('btn-start').addEventListener('click', () => startLevel(state.pendingLevel));
 $('btn-daily').addEventListener('click', () => {
-  const daily = getDailyChallenge(todayKey());
-  openOrder(LEVELS[daily.levelId - 1], daily);
+  const wid = store.load().world || 'tokyo';
+  const daily = getDailyChallenge(todayKey(), wid);
+  const lvls = getWorldLevels(wid);
+  openOrder(lvls[daily.levelId - 1], daily);
+});
+document.querySelectorAll('.world-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    sfx.unlock();
+    switchWorld(btn.dataset.world);
+    if ($('screen-levels').hasAttribute('data-active')) renderLevels();
+  });
 });
 document.querySelectorAll('.diff-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -1751,7 +1882,8 @@ $('btn-quit').addEventListener('click', () => { startDemo(); renderLevels(); });
 $('btn-retry').addEventListener('click', () => { reviewToken++; startLevel(state.level); });
 $('btn-next').addEventListener('click', () => {
   reviewToken++;
-  const next = LEVELS[state.level.id];
+  const wid = state.level.world || 'tokyo';
+  const next = getWorldLevels(wid)[state.level.id];
   startDemo();
   if (next) openOrder(next, null); else renderLevels();
 });
@@ -1782,12 +1914,14 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 window.__rr = {
   state,
   act,
+  WORLDS,
   LEVELS,
   store,
   stats: () => ({ ...renderer.info.render, geometries: renderer.info.memory.geometries }),
 };
 
 initCity();
+applyWorldTheme(store.load().world || 'tokyo');
 rebuildPlayerCourier();
 resetRun(DEMO);
 sfx.setDucked(true);
