@@ -1,13 +1,16 @@
-// Synthesized Web Audio SFX + gapless lazy-loaded soothing lo-fi BGM loop.
+// Synthesized Web Audio SFX + per-world lazy-loaded lo-fi BGM loop switcher.
+// Supports seamless switching between Tokyo lo-fi, Mumbai lo-fi, and future Google Flow/Lyria tracks!
 let ctx = null;
 let muted = localStorage.getItem('rr-muted') === '1';
 let musicMuted = false;
 
 let bgmGain = null;
 let bgmSource = null;
-let bgmBuffer = null;
-let bgmLoading = false;
+let bgmLoadingTrack = null;
+let activeTrackUrl = '/audio/tokyo-lofi.mp3';
+let playingTrackUrl = null;
 let bgmDucked = false;
+const bufferCache = new Map();
 
 function ac() {
   if (!ctx) {
@@ -21,44 +24,65 @@ function ac() {
 
 function targetBgmGain() {
   if (muted || musicMuted) return 0.0001;
-  return bgmDucked ? 0.07 : 0.24; // gentle & easy on the ears
+  return bgmDucked ? 0.07 : 0.25;
 }
 
 function applyBgmGain() {
   if (!bgmGain || !ctx) return;
   const now = ctx.currentTime;
   bgmGain.gain.cancelScheduledValues(now);
-  bgmGain.gain.setTargetAtTime(targetBgmGain(), now, 0.18);
+  bgmGain.gain.setTargetAtTime(targetBgmGain(), now, 0.2);
 }
 
-async function ensureBgm() {
-  if (bgmSource || bgmLoading) {
+function stopCurrentSource() {
+  if (!bgmSource) return;
+  try {
+    bgmSource.stop();
+    bgmSource.disconnect();
+  } catch { /* ignore already-stopped */ }
+  bgmSource = null;
+  playingTrackUrl = null;
+}
+
+async function ensureBgm(url = activeTrackUrl) {
+  activeTrackUrl = url;
+  if (playingTrackUrl === url && bgmSource) {
     applyBgmGain();
     return;
   }
+  if (bgmLoadingTrack === url) return;
   const c = ac();
   if (!c) return;
-  bgmLoading = true;
+  bgmLoadingTrack = url;
   try {
-    if (!bgmBuffer) {
-      const res = await fetch('/audio/tokyo-lofi.mp3');
+    let buf = bufferCache.get(url);
+    if (!buf) {
+      const res = await fetch(url);
       if (!res.ok) return;
-      const buf = await res.arrayBuffer();
-      bgmBuffer = await c.decodeAudioData(buf);
+      const arr = await res.arrayBuffer();
+      buf = await c.decodeAudioData(arr);
+      bufferCache.set(url, buf);
     }
-    bgmGain = c.createGain();
-    bgmGain.gain.value = 0.0001;
-    bgmGain.connect(c.destination);
-    bgmSource = c.createBufferSource();
-    bgmSource.buffer = bgmBuffer;
-    bgmSource.loop = true;
-    bgmSource.connect(bgmGain);
-    bgmSource.start(0);
+    // Bail if user switched worlds while decoding
+    if (activeTrackUrl !== url) return;
+    stopCurrentSource();
+    if (!bgmGain) {
+      bgmGain = c.createGain();
+      bgmGain.gain.value = 0.0001;
+      bgmGain.connect(c.destination);
+    }
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(bgmGain);
+    src.start(0);
+    bgmSource = src;
+    playingTrackUrl = url;
     applyBgmGain();
   } catch {
     /* Graceful silent fallback if audio file is unavailable */
   } finally {
-    bgmLoading = false;
+    if (bgmLoadingTrack === url) bgmLoadingTrack = null;
   }
 }
 
@@ -82,7 +106,14 @@ function tone(freq, dur, type = 'triangle', vol = 0.05, slide = 0, delay = 0) {
 export const sfx = {
   unlock() {
     ac();
-    ensureBgm();
+    ensureBgm(activeTrackUrl);
+  },
+  setTrack(url) {
+    if (!url) return;
+    activeTrackUrl = url;
+    if (ctx && bgmSource) {
+      ensureBgm(url);
+    }
   },
   jump: () => tone(360, 0.14, 'triangle', 0.055, 280),
   slide: () => tone(230, 0.18, 'triangle', 0.04, -120),

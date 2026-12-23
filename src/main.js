@@ -19,6 +19,12 @@ import {
   buildingGeometry,
 } from './textures.js';
 import { makeCourier, makeSpriteCourier, poseCourier } from './courier.js';
+import {
+  preloadMumbaiAssets,
+  createMumbaiMaterials,
+  dressMumbaiRoof,
+  buildMumbaiObstacle,
+} from './worlds/mumbai.js';
 
 // ---------------------------------------------------------------- constants
 const LANES = [-2.5, 0, 2.5];
@@ -247,9 +253,15 @@ function applyTimeOfDay(p) {
 
 // ---------------------------------------------------------------- materials & shared geometries
 const toonGrad = makeToonGradient();
+const mumbaiMats = createMumbaiMaterials(toonGrad);
+preloadMumbaiAssets().then(() => {
+  if (activeWorldId === 'mumbai' && state.mode === 'menu') {
+    resetRun(DEMO);
+  }
+});
 const roofTexByWorld = {
   tokyo: makeRoofTexture([63, 57, 84], 'rgba(255, 225, 160, 0.14)'),
-  mumbai: makeRoofTexture([96, 70, 66], 'rgba(255, 205, 75, 0.26)'),
+  mumbai: mumbaiMats.terraceTex,
 };
 const acTex = makeAcTexture();
 const texLoader = new THREE.TextureLoader();
@@ -418,6 +430,13 @@ function applyWorldTheme(worldId) {
   mats.boost.color.setHex(w.boostHex);
   tokyoTower.visible = w.landmark === 'tokyo-tower';
   seaLink.visible = w.landmark === 'sea-link';
+  // Swap distant instanced city buildings between Tokyo glass towers & Mumbai painted plaster chawls!
+  for (let k = 0; k < cityInsts.length; k++) {
+    cityInsts[k].material = wid === 'mumbai'
+      ? mumbaiMats.facadeMats[k % mumbaiMats.facadeMats.length]
+      : buildingMats[k % buildingMats.length];
+  }
+  sfx.setTrack(w.bgm);
   DEMO.world = wid;
   $('title-kicker').textContent = w.kicker;
   $('title-tagline').textContent = w.tagline;
@@ -584,7 +603,9 @@ function addRoof(d0, len, opts = {}) {
   for (const p of roofPresets) {
     if (Math.abs(p.len - len) < Math.abs(preset.len - len)) preset = p;
   }
-  const bld = new THREE.Mesh(preset.geo, pick(buildingMats));
+  const isMumbai = activeWorldId === 'mumbai';
+  const bldMat = isMumbai ? pick(mumbaiMats.facadeMats) : pick(buildingMats);
+  const bld = new THREE.Mesh(preset.geo, bldMat);
   bld.scale.z = len / preset.len;
   bld.position.y = -0.4 - ROOF_BLD_H / 2;
   group.add(bld);
@@ -593,29 +614,34 @@ function addRoof(d0, len, opts = {}) {
   slab.scale.set(ROOF_W + 0.3, 0.4, len);
   slab.position.y = -0.2;
   group.add(slab);
-  for (const s of [-1, 1]) {
-    const e = new THREE.Mesh(geos.unit, mats.edgeCyan);
-    e.scale.set(0.12, 0.12, len);
-    e.position.set(s * (ROOF_W / 2 + 0.1), 0.02, 0);
-    group.add(e);
-    const f = new THREE.Mesh(geos.unit, mats.edgePink);
-    f.scale.set(ROOF_W + 0.3, 0.1, 0.25);
-    f.position.set(0, 0.03, s * len / 2);
-    group.add(f);
-  }
-  for (const lx of [-1.25, 1.25]) {
-    const l = new THREE.Mesh(geos.unit, mats.roofLine);
-    l.scale.set(0.08, 0.02, Math.max(1, len - 1));
-    l.position.set(lx, 0.005, 0);
-    group.add(l);
-  }
-  const ventStep = Math.max((len - 6) / 4, 7);
-  let ventCount = 0;
-  for (let z = -len / 2 + 4; z < len / 2 - 4 && ventCount < 4; z += ventStep) {
-    const v = new THREE.Mesh(geos.vent, mats.vent);
-    v.position.set((Math.random() < 0.5 ? -1 : 1) * 4.5, 0.25, z);
-    group.add(v);
-    ventCount++;
+
+  if (isMumbai) {
+    dressMumbaiRoof(group, len, ROOF_W, mumbaiMats, rand);
+  } else {
+    for (const s of [-1, 1]) {
+      const e = new THREE.Mesh(geos.unit, mats.edgeCyan);
+      e.scale.set(0.12, 0.12, len);
+      e.position.set(s * (ROOF_W / 2 + 0.1), 0.02, 0);
+      group.add(e);
+      const f = new THREE.Mesh(geos.unit, mats.edgePink);
+      f.scale.set(ROOF_W + 0.3, 0.1, 0.25);
+      f.position.set(0, 0.03, s * len / 2);
+      group.add(f);
+    }
+    for (const lx of [-1.25, 1.25]) {
+      const l = new THREE.Mesh(geos.unit, mats.roofLine);
+      l.scale.set(0.08, 0.02, Math.max(1, len - 1));
+      l.position.set(lx, 0.005, 0);
+      group.add(l);
+    }
+    const ventStep = Math.max((len - 6) / 4, 7);
+    let ventCount = 0;
+    for (let z = -len / 2 + 4; z < len / 2 - 4 && ventCount < 4; z += ventStep) {
+      const v = new THREE.Mesh(geos.vent, mats.vent);
+      v.position.set((Math.random() < 0.5 ? -1 : 1) * 4.5, 0.25, z);
+      group.add(v);
+      ventCount++;
+    }
   }
   freezeStatic(group);
   scene.add(group);
@@ -750,31 +776,35 @@ function placePattern(d) {
 function addObstacle(d, lane, type) {
   const x = LANES[lane];
   const mesh = new THREE.Group();
-  let hit;
-  if (type === 'low') {
-    const b = new THREE.Mesh(geos.acBody, acBodyMats);
-    b.position.y = 0.5;
-    mesh.add(b);
-    const s = new THREE.Mesh(geos.hazardStrip, mats.hazard);
-    s.position.y = 1.0;
-    mesh.add(s);
-    hit = { y0: 0, y1: 1.0, depth: 1.1, halfW: 0.85 };
-  } else if (type === 'high') {
-    mesh.add(new THREE.Mesh(geos.signPoles, mats.pole));
-    const bm = pick(worldSignAssets[activeWorldId].bMats);
-    const board = new THREE.Mesh(geos.board, [mats.pole, mats.pole, mats.pole, mats.pole, bm, mats.pole]);
-    board.position.y = 1.85;
-    mesh.add(board);
-    hit = { y0: 1.2, y1: 3.1, depth: 0.4, halfW: 1.15 };
-  } else {
-    const t = new THREE.Mesh(geos.tank, mats.tank);
-    t.position.y = 2.35;
-    mesh.add(t);
-    const band = new THREE.Mesh(geos.tankBand, mats.tankBand);
-    band.position.y = 2.6;
-    mesh.add(band);
-    mesh.add(new THREE.Mesh(geos.tankLegs, mats.pole));
-    hit = { y0: 0, y1: 3.6, depth: 2.0, halfW: 1.0 };
+  let hit = activeWorldId === 'mumbai'
+    ? buildMumbaiObstacle(type, mesh, mumbaiMats, pick, worldSignAssets.mumbai.bMats)
+    : null;
+  if (!hit) {
+    if (type === 'low') {
+      const b = new THREE.Mesh(geos.acBody, acBodyMats);
+      b.position.y = 0.5;
+      mesh.add(b);
+      const s = new THREE.Mesh(geos.hazardStrip, mats.hazard);
+      s.position.y = 1.0;
+      mesh.add(s);
+      hit = { y0: 0, y1: 1.0, depth: 1.1, halfW: 0.85 };
+    } else if (type === 'high') {
+      mesh.add(new THREE.Mesh(geos.signPoles, mats.pole));
+      const bm = pick(worldSignAssets[activeWorldId].bMats);
+      const board = new THREE.Mesh(geos.board, [mats.pole, mats.pole, mats.pole, mats.pole, bm, mats.pole]);
+      board.position.y = 1.85;
+      mesh.add(board);
+      hit = { y0: 1.2, y1: 3.1, depth: 0.4, halfW: 1.15 };
+    } else {
+      const t = new THREE.Mesh(geos.tank, mats.tank);
+      t.position.y = 2.35;
+      mesh.add(t);
+      const band = new THREE.Mesh(geos.tankBand, mats.tankBand);
+      band.position.y = 2.6;
+      mesh.add(band);
+      mesh.add(new THREE.Mesh(geos.tankLegs, mats.pole));
+      hit = { y0: 0, y1: 3.6, depth: 2.0, halfW: 1.0 };
+    }
   }
   mesh.position.set(x, 0, -d);
   freezeStatic(mesh);

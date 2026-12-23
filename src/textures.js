@@ -582,6 +582,187 @@ function roundRect(g, x, y, w, h, r) {
   g.closePath();
 }
 
+// Authentic Hitman-2-inspired Mumbai chawl plaster facade (arched shuttered windows, balconies, cyan shop glow & warm light).
+export function makeMumbaiFacadeTexture(wallHex = '#c89b6e', trimHex = '#2a6f73', accentHex = '#8c3b2b') {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 512;
+  const g = c.getContext('2d');
+
+  // Weathered plaster base
+  g.fillStyle = wallHex;
+  g.fillRect(0, 0, 256, 512);
+
+  // Subtle vertical plaster aging streaks & damp monsoon patches
+  for (let i = 0; i < 60; i++) {
+    const x = (i * 37) % 256;
+    const w = 10 + (i % 24);
+    const y = (i * 71) % 440;
+    const h = 36 + (i % 90);
+    g.fillStyle = i % 3 === 0 ? 'rgba(40, 24, 16, 0.14)' : 'rgba(255, 232, 198, 0.08)';
+    g.fillRect(x, y, w, h);
+  }
+
+  // 8 stories of chawl windows, horizontal balcony slabs & security grills
+  const floors = 8;
+  const fh = 512 / floors;
+  for (let fy = 0; fy < floors; fy++) {
+    const y0 = fy * fh;
+    const isShopFloor = fy === floors - 1;
+
+    // Concrete balcony cornice ledge
+    g.fillStyle = trimHex;
+    g.fillRect(0, y0 + fh - 10, 256, 6);
+    g.fillStyle = 'rgba(20, 12, 8, 0.42)';
+    g.fillRect(0, y0 + fh - 4, 256, 4);
+
+    // Ornate balcony rail bars
+    if (!isShopFloor && fy % 2 === 0) {
+      g.strokeStyle = 'rgba(255, 240, 214, 0.42)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(0, y0 + fh - 18);
+      g.lineTo(256, y0 + fh - 18);
+      g.stroke();
+      for (let rx = 6; rx < 256; rx += 10) {
+        g.beginPath();
+        g.moveTo(rx, y0 + fh - 18);
+        g.lineTo(rx, y0 + fh - 10);
+        g.stroke();
+      }
+    }
+
+    // 4 arched / shuttered chawl windows across
+    for (let wx = 0; wx < 4; wx++) {
+      const cx = wx * 64 + 32;
+      const ww = 28;
+      const wh = isShopFloor ? 38 : 30;
+      const wy = y0 + (isShopFloor ? 14 : 16);
+      const roll = ((fy * 11 + wx * 7) % 10) / 10;
+
+      // Dark shuttered recess
+      g.fillStyle = '#1b1414';
+      g.beginPath();
+      g.arc(cx, wy + 8, ww / 2, Math.PI, 0, false);
+      g.lineTo(cx + ww / 2, wy + wh);
+      g.lineTo(cx - ww / 2, wy + wh);
+      g.closePath();
+      g.fill();
+
+      // Interior glow (warm tungsten gold OR cool teal/cyan shop fluorescent — classic Hitman 2 contrast!)
+      if (roll < 0.34) {
+        g.fillStyle = '#ffb85c';
+        g.globalAlpha = 0.72;
+        g.fillRect(cx - ww / 2 + 4, wy + 8, ww - 8, wh - 10);
+        g.globalAlpha = 1;
+      } else if (roll < 0.48) {
+        g.fillStyle = '#38e8df';
+        g.globalAlpha = 0.56;
+        g.fillRect(cx - ww / 2 + 4, wy + 8, ww - 8, wh - 10);
+        g.globalAlpha = 1;
+      }
+
+      // Wooden louver shutters framing the window
+      g.fillStyle = accentHex;
+      g.fillRect(cx - ww / 2 - 5, wy + 8, 5, wh - 8);
+      g.fillRect(cx + ww / 2, wy + 8, 5, wh - 8);
+
+      // Security iron grill bars
+      g.strokeStyle = 'rgba(20, 16, 18, 0.55)';
+      g.lineWidth = 1.5;
+      for (let gx = -6; gx <= 6; gx += 6) {
+        g.beginPath();
+        g.moveTo(cx + gx, wy + 6);
+        g.lineTo(cx + gx, wy + wh);
+        g.stroke();
+      }
+    }
+  }
+
+  return canvasTexture(c, true);
+}
+
+// Sun-baked Mumbai concrete terrace with sandstone tint, subtle cracks & painted yellow kerb markings.
+export function makeMumbaiTerraceTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const g = c.getContext('2d');
+
+  // Warm dusty terracotta-sandstone concrete
+  g.fillStyle = '#8b6f5c';
+  g.fillRect(0, 0, 512, 512);
+
+  // Subtle patchwork concrete slab squares
+  const cols = 4, rows = 4;
+  const pw = 512 / cols, ph = 512 / rows;
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const s = ((x * 5 + y * 9) % 5) * 5 - 10;
+      g.fillStyle = `rgb(${139 + s}, ${111 + s}, ${92 + s})`;
+      g.fillRect(x * pw + 2, y * ph + 2, pw - 4, ph - 4);
+    }
+  }
+
+  // Monsoon damp stains & dusty patches
+  for (let i = 0; i < 18; i++) {
+    const px = (i * 97) % 512;
+    const py = (i * 149) % 512;
+    const r = 24 + (i % 5) * 14;
+    const gr = g.createRadialGradient(px, py, 2, px, py, r);
+    gr.addColorStop(0, i % 2 === 0 ? 'rgba(65, 45, 34, 0.22)' : 'rgba(218, 178, 132, 0.16)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(px, py, r, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  // Concrete expansion seams
+  g.strokeStyle = 'rgba(42, 28, 22, 0.45)';
+  g.lineWidth = 3;
+  for (let i = 0; i <= cols; i++) {
+    g.beginPath(); g.moveTo(i * pw, 0); g.lineTo(i * pw, 512); g.stroke();
+  }
+  for (let j = 0; j <= rows; j++) {
+    g.beginPath(); g.moveTo(0, j * ph); g.lineTo(512, j * ph); g.stroke();
+  }
+
+  // Warm chalky marigold/ochre lane guide dashes
+  g.fillStyle = 'rgba(255, 204, 102, 0.28)';
+  for (const lx of [192, 320]) {
+    for (let y = 16; y < 512; y += 64) {
+      g.fillRect(lx - 4, y, 8, 30);
+    }
+  }
+
+  const t = canvasTexture(c, true);
+  t.repeat.set(1, 5);
+  return t;
+}
+
+// Terracotta clay roof tile pattern (Mangalore tiles — classic Mumbai chawls!).
+export function makeTileRoofTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#8b4129';
+  g.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 16) {
+    for (let x = 0; x < 256; x += 24) {
+      const shade = ((x * 3 + y * 5) % 4) * 8 - 12;
+      g.fillStyle = `rgb(${152 + shade}, ${72 + Math.floor(shade * 0.5)}, ${46 + Math.floor(shade * 0.3)})`;
+      g.fillRect(x + 1, y + 1, 22, 13);
+      g.fillStyle = 'rgba(30, 12, 8, 0.35)';
+      g.fillRect(x, y + 14, 24, 2);
+    }
+  }
+  const t = canvasTexture(c, true);
+  t.repeat.set(2, 2);
+  return t;
+}
+
 // Box whose side UVs are scaled to real-world size so windows don't stretch.
 export function buildingGeometry(w, h, d) {
   const geo = new THREE.BoxGeometry(w, h, d);
