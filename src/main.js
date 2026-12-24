@@ -31,6 +31,12 @@ import {
   dressParisRoof,
   buildParisObstacle,
 } from './worlds/paris.js';
+import {
+  preloadSfAssets,
+  createSfMaterials,
+  dressSfRoof,
+  buildSfObstacle,
+} from './worlds/sf.js';
 
 // ---------------------------------------------------------------- constants
 const LANES = [-2.5, 0, 2.5];
@@ -258,6 +264,54 @@ const eiffelTower = new THREE.Group();
 }
 scene.add(eiffelTower);
 
+// San Francisco Landmark: Golden Gate Bridge (International Orange twin Art Deco towers + sweeping cables)
+const goldenGate = new THREE.Group();
+{
+  const orangeMat = new THREE.MeshBasicMaterial({ color: 0xe04f26, fog: false, toneMapped: false });
+  const cableMat = new THREE.MeshBasicMaterial({ color: 0xf47a52, fog: false, toneMapped: false });
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const tSpecs = [];
+  const cSpecs = [];
+  for (const px of [-64, 64]) {
+    // Twin Art Deco stepped suspension tower legs + horizontal portals
+    tSpecs.push(
+      { geo: box, p: [px - 8, 66, 0], s: [4.2, 132, 4.2] },
+      { geo: box, p: [px + 8, 66, 0], s: [4.2, 132, 4.2] },
+      { geo: box, p: [px, 44, 0], s: [18, 4.2, 4.4] },
+      { geo: box, p: [px, 78, 0], s: [18, 3.8, 4.2] },
+      { geo: box, p: [px, 108, 0], s: [18, 3.4, 4.0] },
+      { geo: box, p: [px, 128, 0], s: [18, 3.0, 3.8] },
+    );
+  }
+  const drawCable = (x1, y1, x2, y2, sag, segs = 10) => {
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs, t1 = (i + 1) / segs;
+      const ax = x1 + (x2 - x1) * t0;
+      const bx = x1 + (x2 - x1) * t1;
+      const ay = y1 + (y2 - y1) * t0 - Math.sin(t0 * Math.PI) * sag;
+      const by = y1 + (y2 - y1) * t1 - Math.sin(t1 * Math.PI) * sag;
+      const len = Math.hypot(bx - ax, by - ay);
+      const ang = Math.atan2(bx - ax, ay - by);
+      cSpecs.push({ geo: box, p: [(ax + bx) / 2, (ay + by) / 2, 0], r: [0, 0, ang], s: [1.1, len, 1.1] });
+    }
+  };
+  drawCable(-64, 128, 64, 128, 56, 12);
+  drawCable(-136, 30, -64, 128, 18, 7);
+  drawCable(64, 128, 136, 30, 18, 7);
+  tSpecs.push({ geo: box, p: [0, 28, 0], s: [280, 3.6, 5] });
+  goldenGate.add(new THREE.Mesh(mergeParts(tSpecs), orangeMat));
+  goldenGate.add(new THREE.Mesh(mergeParts(cSpecs), cableMat));
+  const tipL = new THREE.Mesh(new THREE.SphereGeometry(2.0, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe4a0, fog: false, toneMapped: false }));
+  tipL.position.set(-64, 134, 0);
+  const tipR = tipL.clone();
+  tipR.position.set(64, 134, 0);
+  goldenGate.add(tipL, tipR);
+  goldenGate.userData.tips = [tipL, tipR];
+  box.dispose();
+  goldenGate.visible = false;
+}
+scene.add(goldenGate);
+
 const skyKeysByWorld = {};
 for (const wid of Object.keys(WORLDS)) {
   skyKeysByWorld[wid] = WORLDS[wid].skyKeys.map(([p, t, m, b]) => ({
@@ -299,6 +353,7 @@ function applyTimeOfDay(p) {
 const toonGrad = makeToonGradient();
 const mumbaiMats = createMumbaiMaterials(toonGrad);
 const parisMats = createParisMaterials(toonGrad);
+const sfMats = createSfMaterials(toonGrad);
 preloadMumbaiAssets().then(() => {
   if (activeWorldId === 'mumbai' && state.mode === 'menu') {
     resetRun(DEMO);
@@ -309,15 +364,23 @@ preloadParisAssets().then(() => {
     resetRun(DEMO);
   }
 });
+preloadSfAssets().then(() => {
+  if (activeWorldId === 'sf' && state.mode === 'menu') {
+    resetRun(DEMO);
+  }
+});
 const roofTexByWorld = {
   tokyo: makeRoofTexture([63, 57, 84], 'rgba(255, 225, 160, 0.14)'),
   mumbai: mumbaiMats.terraceTex,
   paris: parisMats.zincRoofTex,
+  sf: sfMats.roofTex,
 };
 const acTex = makeAcTexture();
 const texLoader = new THREE.TextureLoader();
 const magnetTex = texLoader.load('/pickups/magnet.webp');
 magnetTex.colorSpace = THREE.SRGBColorSpace;
+const shieldAuraTex = texLoader.load('/pickups/shield-aura.webp');
+shieldAuraTex.colorSpace = THREE.SRGBColorSpace;
 
 const boostGlowByWorld = {
   tokyo: new THREE.SpriteMaterial({
@@ -330,6 +393,10 @@ const boostGlowByWorld = {
   }),
   paris: new THREE.SpriteMaterial({
     map: makeGlowTexture('rgba(255,210,106,0.95)', 'rgba(255,170,90,0)'),
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  }),
+  sf: new THREE.SpriteMaterial({
+    map: makeGlowTexture('rgba(56,232,255,0.95)', 'rgba(224,79,38,0)'),
     blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
   }),
 };
@@ -363,7 +430,9 @@ const mats = {
     map: magnetTex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, toneMapped: false,
   }),
   double: new THREE.MeshBasicMaterial({ color: 0xffd23a, toneMapped: false }),
-  shield: new THREE.MeshBasicMaterial({ color: 0x7dffb0, toneMapped: false }),
+  shield: new THREE.MeshBasicMaterial({
+    map: shieldAuraTex, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+  }),
   cable: new THREE.MeshBasicMaterial({ color: 0xffe14d, toneMapped: false }),
   shadow: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }),
   vent: new THREE.MeshToonMaterial({ color: 0x6d6880, gradientMap: toonGrad }),
@@ -386,7 +455,7 @@ const geos = {
   boostRing: new THREE.TorusGeometry(0.62, 0.05, 8, 24),
   magnetCard: new THREE.PlaneGeometry(1.22, 1.22),
   doubleGem: new THREE.OctahedronGeometry(0.46),
-  shieldOrb: new THREE.IcosahedronGeometry(0.44, 0),
+  shieldOrb: new THREE.PlaneGeometry(1.18, 1.18),
   vent: new THREE.BoxGeometry(0.6, 0.5, 0.6),
   sign: new THREE.PlaneGeometry(1, 1),
   cable: new THREE.CylinderGeometry(0.05, 0.05, 1, 6),
@@ -486,14 +555,18 @@ function applyWorldTheme(worldId) {
   tokyoTower.visible = w.landmark === 'tokyo-tower';
   seaLink.visible = w.landmark === 'sea-link';
   eiffelTower.visible = w.landmark === 'eiffel-tower';
-  // Swap distant instanced city buildings between Tokyo glass towers, Mumbai chawls & Paris Haussmann apartments!
+  goldenGate.visible = w.landmark === 'golden-gate';
+  // Swap distant instanced city buildings across Tokyo, Mumbai, Paris & San Francisco!
   for (let k = 0; k < cityInsts.length; k++) {
     cityInsts[k].material = wid === 'mumbai'
       ? mumbaiMats.facadeMats[k % mumbaiMats.facadeMats.length]
       : wid === 'paris'
         ? parisMats.facadeMats[k % parisMats.facadeMats.length]
-        : buildingMats[k % buildingMats.length];
+        : wid === 'sf'
+          ? sfMats.facadeMats[k % sfMats.facadeMats.length]
+          : buildingMats[k % buildingMats.length];
   }
+  if (courier && courier.phoneBadge) courier.phoneBadge.visible = wid === 'sf';
   sfx.setTrack(w.bgm);
   DEMO.world = wid;
   $('title-kicker').textContent = w.kicker;
@@ -631,6 +704,7 @@ function rebuildPlayerCourier() {
       badgeBottom: isMumbai ? 'EXPRESS' : (ch.badgeBottom || 'RUSH'),
     });
   }
+  if (courier.phoneBadge) courier.phoneBadge.visible = activeWorldId === 'sf';
   scene.add(courier.group);
   renderer.compile(scene, camera);
 }
@@ -646,7 +720,7 @@ const state = {
   slideT: 0, slideQueued: false,
   boostT: 0, magnetT: 0, doubleT: 0,
   crashVelZ: 0,
-  shieldCharges: 0, stumbleLeft: 0, invulnT: 0,
+  shieldT: 0, stumbleLeft: 0, invulnT: 0,
   combo: 1, comboT: 0, nearMisses: 0,
   zip: null, falling: false, coins: 0, coinsTotal: 0, endT: 0, outcome: null,
   order: null, pendingLevel: null, pendingDaily: null,
@@ -668,11 +742,14 @@ function addRoof(d0, len, opts = {}) {
   }
   const isMumbai = activeWorldId === 'mumbai';
   const isParis = activeWorldId === 'paris';
+  const isSf = activeWorldId === 'sf';
   const bldMat = isMumbai
     ? pick(mumbaiMats.facadeMats)
     : isParis
       ? pick(parisMats.facadeMats)
-      : pick(buildingMats);
+      : isSf
+        ? pick(sfMats.facadeMats)
+        : pick(buildingMats);
   const bld = new THREE.Mesh(preset.geo, bldMat);
   bld.scale.z = len / preset.len;
   bld.position.y = -0.4 - ROOF_BLD_H / 2;
@@ -687,6 +764,8 @@ function addRoof(d0, len, opts = {}) {
     dressMumbaiRoof(group, len, ROOF_W, mumbaiMats, rand);
   } else if (isParis) {
     dressParisRoof(group, len, ROOF_W, parisMats, rand);
+  } else if (isSf) {
+    dressSfRoof(group, len, ROOF_W, sfMats, rand);
   } else {
     for (const s of [-1, 1]) {
       const e = new THREE.Mesh(geos.unit, mats.edgeCyan);
@@ -775,10 +854,12 @@ function addFinish(d) {
     ? { jacket: '#f59e0b', hair: '#1f1618', skin: '#c98b5b', band: '#ff2e7a' }
     : activeWorldId === 'paris'
       ? { jacket: '#9e2629', hair: '#3d2820', skin: '#f2ccb0', band: '#ffd26a' }
-      : { jacket: '#3a7bd5', hair: '#ff7ab8', band: '#ff3d8b' };
+      : activeWorldId === 'sf'
+        ? { jacket: '#1f3b5b', hair: '#26201f', skin: '#ecc3a5', band: '#38e8ff' }
+        : { jacket: '#3a7bd5', hair: '#ff7ab8', band: '#ff3d8b' };
   const npc = makeCourier(npcColors, {
     isNpc: true,
-    hairStyle: activeWorldId === 'mumbai' ? 'spiky' : activeWorldId === 'paris' ? 'bun' : 'bob',
+    hairStyle: activeWorldId === 'mumbai' ? 'spiky' : activeWorldId === 'paris' ? 'bun' : activeWorldId === 'sf' ? 'hood' : 'bob',
     accessory: activeWorldId === 'mumbai' ? 'bandana' : activeWorldId === 'paris' ? 'beret' : 'visor',
   });
   npc.group.position.set(0, 0, -9);
@@ -823,12 +904,12 @@ function placePattern(d) {
 
   const used = new Set(placed.map((p) => p[0]));
   const free = [0, 1, 2].filter((l) => !used.has(l));
-  const boostStep = L.daily && L.daily.mod.boostBonus ? 38 : 60;
+  const boostStep = L.daily && L.daily.mod.boostBonus ? 75 : 135;
   if (free.length) {
     const ln = pick(free);
     if (d >= nextBoostD) {
       addPickup(d, ln, 1.0, 'boost');
-      nextBoostD = d + rand(boostStep, boostStep + 22);
+      nextBoostD = d + rand(boostStep, boostStep + 45);
     } else if (d >= nextPowerD) {
       addPickup(d, ln, 1.08, pick(['magnet', 'magnet', 'double', 'shield']));
       nextPowerD = d + rand(80, 125);
@@ -852,7 +933,9 @@ function addObstacle(d, lane, type) {
     ? buildMumbaiObstacle(type, mesh, mumbaiMats, pick, worldSignAssets.mumbai.bMats)
     : activeWorldId === 'paris'
       ? buildParisObstacle(type, mesh, parisMats, pick, worldSignAssets.paris.bMats)
-      : null;
+      : activeWorldId === 'sf'
+        ? buildSfObstacle(type, mesh, sfMats, pick, worldSignAssets.sf.bMats)
+        : null;
   if (!hit) {
     if (type === 'low') {
       const b = new THREE.Mesh(geos.acBody, acBodyMats);
@@ -1017,13 +1100,13 @@ function resetRun(level) {
     coyote: 0, jumpBufT: 0, slideT: 0, slideQueued: false,
     boostT: 0, magnetT: level.daily ? level.daily.mod.magnetStart : 0, doubleT: 0,
     crashVelZ: 0,
-    shieldCharges: level.demo ? 0 : diff.freeShield,
+    shieldT: (!level.demo && diff.freeShield > 0) ? 4.5 : 0,
     stumbleLeft: level.demo ? 0 : diff.stumbleBuffer,
     invulnT: 0, combo: 1, comboT: 0, nearMisses: 0,
     zip: null, falling: false,
     coins: 0, coinsTotal: 0, endT: 0, outcome: null, shake: 0, hintT: 0, popT: 0, goHideT: 0,
   });
-  nextBoostD = 45;
+  nextBoostD = 95;
   nextPowerD = 72;
   finishPlaced = false;
   lastTodP = -1;
@@ -1032,7 +1115,7 @@ function resetRun(level) {
   resetCity();
   courier.group.rotation.set(0, 0, 0);
   courier.group.visible = true;
-  if (courier.shield) courier.shield.visible = state.shieldCharges > 0;
+  if (courier.shield) courier.shield.visible = state.shieldT > 0;
 }
 
 // ---------------------------------------------------------------- input
@@ -1419,9 +1502,18 @@ function updateHud() {
 
   setHidden('hud-combo', state.combo <= 1);
   if (state.combo > 1) setText('hud-combo', `×${state.combo}`);
-  setHidden('pu-shield', state.shieldCharges <= 0 && state.stumbleLeft <= 0);
-  if (state.shieldCharges > 0) setText('pu-shield', 'Shield');
-  else if (state.stumbleLeft > 0) setText('pu-shield', 'Grace');
+  setHidden('pu-shield', state.shieldT <= 0 && state.stumbleLeft <= 0);
+  if (state.shieldT > 0) {
+    setText('pu-shield-lbl', 'Shield');
+    setText('pu-shield-t', `${state.shieldT.toFixed(1)}s`);
+    $('pu-shield-bar').style.transform = `scaleX(${clamp(state.shieldT / 4.5, 0, 1)})`;
+    $('pu-shield').classList.toggle('low', state.shieldT < 1.2);
+  } else if (state.stumbleLeft > 0) {
+    setText('pu-shield-lbl', 'Grace');
+    setText('pu-shield-t', '');
+    $('pu-shield-bar').style.transform = 'scaleX(1)';
+    $('pu-shield').classList.remove('low');
+  }
   setHidden('pu-magnet', state.magnetT <= 0);
   if (state.magnetT > 0) {
     setText('pu-magnet-t', `${state.magnetT.toFixed(1)}s`);
@@ -1436,7 +1528,7 @@ function updateHud() {
   }
   setHidden('pu-boost', state.boostT <= 0);
   if (state.boostT > 0) {
-    setText('pu-boost-lbl', activeWorldId === 'mumbai' ? 'Chai Turbo' : activeWorldId === 'paris' ? 'Croissant Boost' : 'Boost');
+    setText('pu-boost-lbl', activeWorldId === 'mumbai' ? 'Chai Turbo' : activeWorldId === 'paris' ? 'Croissant Boost' : activeWorldId === 'sf' ? '5G Turbo' : 'Boost');
     setText('pu-boost-t', `${state.boostT.toFixed(1)}s`);
     $('pu-boost-bar').style.transform = `scaleX(${clamp(state.boostT / 3, 0, 1)})`;
     $('pu-boost').classList.toggle('low', state.boostT < 1.1);
@@ -1450,8 +1542,8 @@ function bumpCombo() {
 }
 
 function handleObstacleHit(obs) {
-  if (state.shieldCharges > 0) {
-    state.shieldCharges--;
+  if (state.shieldT > 0) {
+    state.shieldT = 0;
     state.invulnT = 1.9;
     state.speed *= 0.72;
     state.shake = 0.35;
@@ -1481,6 +1573,7 @@ function updateRun(dt) {
   const base = L.s0 + (L.s1 - L.s0) * clamp(state.elapsed / L.time, 0, 1);
   let mult = 1;
   if (state.boostT > 0) { state.boostT -= dt; mult = 1.45; }
+  if (state.shieldT > 0) state.shieldT = Math.max(0, state.shieldT - dt);
   if (state.magnetT > 0) state.magnetT -= dt;
   if (state.doubleT > 0) state.doubleT -= dt;
   if (state.invulnT > 0) state.invulnT -= dt;
@@ -1531,7 +1624,7 @@ function updateRun(dt) {
       state.grounded = false;
       state.coyote -= dt;
       const zs = zipAt(state.dist);
-      if (zs && !state.falling && Math.abs(state.x - zs.x) < diff.zipGrab && state.y > -1.3) {
+      if (zs && !state.falling && Math.abs(state.x - zs.x) < diff.zipGrab && state.y > 0.75) {
         state.zip = zs;
         sfx.zip();
       } else if (state.y < -0.7 && !state.falling) {
@@ -1583,14 +1676,14 @@ function updateRun(dt) {
       sfx.coin();
     } else {
       scene.remove(p.mesh);
-      if (p.type === 'boost') { state.boostT = 3; sfx.boost(); showPop(activeWorldId === 'mumbai' ? 'CHAI TURBO!' : activeWorldId === 'paris' ? 'CROISSANT BOOST!' : 'BOOST!'); }
+      if (p.type === 'boost') { state.boostT = 3; sfx.boost(); showPop(activeWorldId === 'mumbai' ? 'CHAI TURBO!' : activeWorldId === 'paris' ? 'CROISSANT BOOST!' : activeWorldId === 'sf' ? '5G TURBO!' : 'BOOST!'); }
       else if (p.type === 'magnet') { state.magnetT = 7; sfx.magnet(); showPop('MAGNET!'); }
       else if (p.type === 'double') { state.doubleT = 8; sfx.doubleCoins(); showPop('2× COINS!'); }
       else if (p.type === 'shield') {
-        state.shieldCharges = 1;
+        state.shieldT = 4.5;
         if (courier.shield) courier.shield.visible = true;
         sfx.magnet();
-        showPop('SHIELD ON');
+        showPop('SHIELD 4.5s!');
       }
     }
   }
@@ -1610,7 +1703,7 @@ const HINTS = {
   low: ['Jump over rooftop units', 'Swipe up to jump over rooftop units'],
   high: ['Slide under signboards', 'Swipe down to slide under signs'],
   block: ['Water tanks: change lane', 'Water tanks: swipe to change lane'],
-  zip: ['Zip line: get in the yellow cable lane', 'Zip line: get in the yellow cable lane'],
+  zip: ['Jump up to grab the zipline!', 'Swipe up to grab the zipline!'],
   gap: ['Jump across the gap', 'Swipe up to jump the gap'],
 };
 function tutorialHints() {
@@ -1799,7 +1892,9 @@ async function showResult() {
     ? (L.id === worldLevels.length ? 'Mumbai Vada Pav King!' : 'Hot Vada Pav delivered!')
     : wid === 'paris'
       ? (L.id === worldLevels.length ? 'Paris Croissant Master!' : 'Warm croissants delivered!')
-      : (L.id === worldLevels.length ? 'Tokyo is yours!' : 'Package delivered!');
+      : wid === 'sf'
+        ? (L.id === worldLevels.length ? 'Silicon Valley Legend!' : 'Mobile delivered!')
+        : (L.id === worldLevels.length ? 'Tokyo is yours!' : 'Package delivered!');
   const titles = {
     delivered: ['Delivered', winTitle],
     crashed: ['Run over', 'Wiped out'],
@@ -1842,7 +1937,14 @@ function updateVisuals(dt) {
   const z = -state.dist;
   courier.group.position.set(state.x, state.y, z);
   courier.group.visible = state.invulnT > 0 ? Math.floor(state.invulnT * 14) % 2 === 0 : true;
-  if (courier.shield) courier.shield.visible = state.shieldCharges > 0;
+  if (courier.shield) {
+    courier.shield.visible = state.shieldT > 0;
+    if (state.shieldT > 0 && state.shieldT < 1.2) {
+      courier.shield.material.opacity = 0.45 + Math.abs(Math.sin(state.anim * 12)) * 0.5;
+    } else if (courier.shield.material) {
+      courier.shield.material.opacity = 0.92;
+    }
+  }
 
   let pose = 'run';
   if (state.mode === 'countdown' || (state.mode === 'paused' && state.prevMode === 'countdown')) pose = 'idle';
@@ -1949,6 +2051,11 @@ function updateVisuals(dt) {
   if (eiffelTower.visible) {
     eiffelTower.position.set(camera.position.x + 110, -56, camera.position.z - 425);
     eiffelTower.userData.tip.visible = blinkOn;
+  }
+  if (goldenGate.visible) {
+    goldenGate.position.set(camera.position.x + 65, -52, camera.position.z - 430);
+    goldenGate.userData.tips[0].visible = blinkOn;
+    goldenGate.userData.tips[1].visible = !blinkOn;
   }
 
   if (state.hintT > 0) {

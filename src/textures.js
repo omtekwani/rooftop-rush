@@ -919,6 +919,160 @@ export function makeCafeAwningTexture(stripeHex = '#9e2629') {
   return t;
 }
 
+// Crisp 128x128 smartphone badge rendered on every courier's backpack in San Francisco.
+export function makePhoneLogoTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+
+  // Rounded dark-navy badge plate with glowing cyan border
+  g.fillStyle = '#0f172a';
+  roundRect(g, 8, 8, 112, 112, 24);
+  g.fill();
+  g.lineWidth = 5;
+  g.strokeStyle = '#38e8ff';
+  g.stroke();
+
+  // Smartphone outer body
+  g.fillStyle = '#e2e8f0';
+  roundRect(g, 40, 22, 48, 84, 10);
+  g.fill();
+
+  // Glowing cyan screen
+  const sg = g.createLinearGradient(44, 28, 84, 98);
+  sg.addColorStop(0, '#0ea5e9');
+  sg.addColorStop(1, '#38f2ff');
+  g.fillStyle = sg;
+  roundRect(g, 44, 29, 40, 70, 6);
+  g.fill();
+
+  // Tiny top camera notch & home indicator bar
+  g.fillStyle = '#0f172a';
+  roundRect(g, 56, 32, 16, 4, 2);
+  g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.9)';
+  roundRect(g, 54, 91, 20, 3, 1.5);
+  g.fill();
+
+  // Subtle 5G signal arcs on screen
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 3;
+  g.lineCap = 'round';
+  for (const r of [8, 15]) {
+    g.beginPath();
+    g.arc(64, 68, r, Math.PI * 1.22, Math.PI * 1.78);
+    g.stroke();
+  }
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.arc(64, 70, 2.8, 0, Math.PI * 2);
+  g.fill();
+
+  return canvasTexture(c, false);
+}
+
+// San Francisco Painted Ladies pastel Victorian rowhouse facade (bay windows, ornate white trim, warm glows).
+export function makeSfVictorianFacadeTexture(wallHex = '#8ca692', trimHex = '#f5efe6', bayHex = '#d9c3a3') {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 512;
+  const g = c.getContext('2d');
+
+  // Painted clapboard siding base
+  g.fillStyle = wallHex;
+  g.fillRect(0, 0, 256, 512);
+  g.fillStyle = 'rgba(20, 18, 22, 0.12)';
+  for (let y = 0; y < 512; y += 8) g.fillRect(0, y, 256, 1.5);
+
+  const floors = 8;
+  const fh = 512 / floors;
+  for (let fy = 0; fy < floors; fy++) {
+    const y0 = fy * fh;
+    // Ornate white Victorian cornice & decorative brackets
+    g.fillStyle = trimHex;
+    g.fillRect(0, y0 + fh - 10, 256, 6);
+    g.fillStyle = 'rgba(30, 24, 20, 0.25)';
+    g.fillRect(0, y0 + fh - 4, 256, 4);
+    for (let bx = 8; bx < 256; bx += 24) {
+      g.fillStyle = trimHex;
+      g.fillRect(bx, y0 + fh - 14, 5, 5);
+    }
+
+    // Two projecting 3-panel bay windows across each Victorian flat
+    for (let i = 0; i < 2; i++) {
+      const bx = i * 128 + 18;
+      const bw = 92;
+      g.fillStyle = bayHex;
+      g.fillRect(bx, y0 + 8, bw, fh - 18);
+      g.strokeStyle = trimHex;
+      g.lineWidth = 3;
+      g.strokeRect(bx, y0 + 8, bw, fh - 18);
+
+      // 3 tall bay panes
+      for (let p = 0; p < 3; p++) {
+        const px = bx + 8 + p * 28;
+        const pw = 20;
+        const ph = fh - 28;
+        const py = y0 + 13;
+        const roll = ((fy * 9 + i * 5 + p * 3) % 10) / 10;
+        g.fillStyle = '#182230';
+        g.fillRect(px, py, pw, ph);
+        if (roll < 0.42) {
+          g.fillStyle = roll < 0.14 ? '#67e8f9' : '#ffd28a';
+          g.globalAlpha = roll < 0.14 ? 0.55 : 0.72;
+          g.fillRect(px + 2, py + 2, pw - 4, ph - 4);
+          g.globalAlpha = 1;
+        }
+        // White sash bar
+        g.fillStyle = trimHex;
+        g.fillRect(px, py + ph * 0.48, pw, 2);
+      }
+    }
+  }
+  return canvasTexture(c, true);
+}
+
+// San Francisco tar-and-gravel coastal rooftop deck with white & International Orange dashes.
+export function makeSfRoofTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const g = c.getContext('2d');
+
+  g.fillStyle = '#474c54';
+  g.fillRect(0, 0, 512, 512);
+
+  // Subtle asphalt roof roll seams
+  const cols = 4, rows = 4;
+  const pw = 512 / cols, ph = 512 / rows;
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const shade = ((x * 5 + y * 7) % 5) * 3 - 6;
+      g.fillStyle = `rgb(${71 + shade}, ${76 + shade}, ${84 + shade})`;
+      g.fillRect(x * pw + 2, y * ph + 2, pw - 4, ph - 4);
+    }
+  }
+  // Fine gravel texture speckles
+  for (let i = 0; i < 800; i++) {
+    const gx = (i * 83) % 512;
+    const gy = (i * 193 + Math.floor(i / 5) * 29) % 512;
+    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.10)';
+    g.fillRect(gx, gy, 3, 3);
+  }
+  // Crisp white + International Orange lane dashes
+  for (const lx of [192, 320]) {
+    for (let y = 16; y < 512; y += 64) {
+      g.fillStyle = y % 128 === 16 ? 'rgba(224, 79, 38, 0.55)' : 'rgba(241, 245, 249, 0.35)';
+      g.fillRect(lx - 4, y, 8, 30);
+    }
+  }
+
+  const t = canvasTexture(c, true);
+  t.repeat.set(1, 5);
+  return t;
+}
+
 // Box whose side UVs are scaled to real-world size so windows don't stretch.
 export function buildingGeometry(w, h, d) {
   const geo = new THREE.BoxGeometry(w, h, d);

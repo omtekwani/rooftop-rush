@@ -5,6 +5,7 @@ import {
   makeJacketTexture,
   makeBackpackTexture,
   makeFaceTexture,
+  makePhoneLogoTexture,
 } from './textures.js';
 
 function mergeParts(specs) {
@@ -98,7 +99,8 @@ function getShared() {
   const beretGeo = new THREE.CylinderGeometry(0.24, 0.22, 0.08, 16);
   const beretTipGeo = new THREE.SphereGeometry(0.035, 8, 6);
   const visorGeo = new THREE.BoxGeometry(0.36, 0.1, 0.18);
-  const shieldGeo = new THREE.SphereGeometry(1.15, 20, 14);
+  const shieldGeo = new THREE.PlaneGeometry(2.38, 2.38);
+  const phoneBadgeGeo = new THREE.PlaneGeometry(0.34, 0.34);
   // Champ's 3D cardboard serrated crown (7 peaks + stitched band)
   const crownPeak = new THREE.ConeGeometry(0.068, 0.18, 4);
   const crownBand = new THREE.CylinderGeometry(0.235, 0.22, 0.12, 16);
@@ -132,10 +134,13 @@ function getShared() {
     beretTipGeo,
     visorGeo,
     shieldGeo,
+    phoneBadgeGeo,
     crownGeo,
     hoodGeo,
     capDomeGeo,
     capBrimGeo,
+    phoneBadgeTex: null,
+    shieldAuraTex: null,
     faceTex: new Map(),
     jacketTex: new Map(),
     backpackTex: new Map(),
@@ -435,19 +440,26 @@ export function makeCourier(colors = {}, opts = {}) {
   const lL = makeLeg(-0.15, -1);
   const lR = makeLeg(0.15, 1);
 
-  // Pre-allocated translucent shield bubble (toggled via .visible, zero runtime alloc)
+  // Pre-allocated Nano Banana holographic energy shield aura (AdditiveBlending, zero runtime alloc)
+  if (!shared.shieldAuraTex) {
+    const sl = new THREE.TextureLoader();
+    const st = sl.load('/pickups/shield-aura.webp');
+    st.colorSpace = THREE.SRGBColorSpace;
+    shared.shieldAuraTex = st;
+  }
   const shield = new THREE.Mesh(
     shared.shieldGeo,
     new THREE.MeshBasicMaterial({
-      color: 0x39f3ff,
+      map: shared.shieldAuraTex,
+      blending: THREE.AdditiveBlending,
       transparent: true,
-      opacity: 0.22,
-      wireframe: true,
+      opacity: 0.92,
       depthWrite: false,
+      side: THREE.DoubleSide,
       toneMapped: false,
     }),
   );
-  shield.position.y = 1.05;
+  shield.position.set(0, 1.05, 0.25);
   shield.visible = false;
   if (!opts.isNpc) group.add(shield);
 
@@ -516,18 +528,40 @@ export function makeSpriteCourier(atlasUrl, tintHex = '#ffffff') {
   const card = new THREE.Mesh(sharedSpritePlane, mat);
   group.add(card);
 
+  // Crisp mobile-phone logo badge mounted over the backpack for San Francisco deliveries
+  if (!shared.phoneBadgeTex) shared.phoneBadgeTex = makePhoneLogoTexture();
+  const phoneBadge = new THREE.Mesh(
+    shared.phoneBadgeGeo,
+    new THREE.MeshBasicMaterial({
+      map: shared.phoneBadgeTex,
+      transparent: true,
+      toneMapped: false,
+      depthWrite: true,
+    }),
+  );
+  phoneBadge.position.set(0, 1.13, 0.03);
+  phoneBadge.visible = false;
+  card.add(phoneBadge);
+
+  if (!shared.shieldAuraTex) {
+    const sl = new THREE.TextureLoader();
+    const st = sl.load('/pickups/shield-aura.webp');
+    st.colorSpace = THREE.SRGBColorSpace;
+    shared.shieldAuraTex = st;
+  }
   const shield = new THREE.Mesh(
     shared.shieldGeo,
     new THREE.MeshBasicMaterial({
-      color: 0x39f3ff,
+      map: shared.shieldAuraTex,
+      blending: THREE.AdditiveBlending,
       transparent: true,
-      opacity: 0.22,
-      wireframe: true,
+      opacity: 0.92,
       depthWrite: false,
+      side: THREE.DoubleSide,
       toneMapped: false,
     }),
   );
-  shield.position.y = 1.05;
+  shield.position.set(0, 1.05, 0.22);
   shield.visible = false;
   group.add(shield);
 
@@ -535,6 +569,7 @@ export function makeSpriteCourier(atlasUrl, tintHex = '#ffffff') {
     isSprite: true,
     group,
     card,
+    phoneBadge,
     tex: baseTex,
     shield,
     lastSlot: -1,
@@ -623,7 +658,11 @@ export function poseCourier(c, pose, t, dt, speed = 12, extra = {}) {
     c.card.rotation.z += (tiltZ - c.card.rotation.z) * k;
     c.card.scale.x += (sx - c.card.scale.x) * k;
     c.card.scale.y += (sy - c.card.scale.y) * k;
-    if (c.shield && c.shield.visible) c.shield.rotation.y = t * 1.6;
+    if (c.shield && c.shield.visible) {
+      c.shield.rotation.z = t * 0.9;
+      const pulse = 1 + Math.sin(t * 7.5) * 0.035;
+      c.shield.scale.set(pulse, pulse, 1);
+    }
     return;
   }
   let lx = 0, rx = 0, kl = 0, kr = 0;
@@ -742,6 +781,8 @@ export function poseCourier(c, pose, t, dt, speed = 12, extra = {}) {
   animateRibbon(c.ribbonR, 1.3, 1);
 
   if (c.shield && c.shield.visible) {
-    c.shield.rotation.y = t * 1.6;
+    c.shield.rotation.z = t * 0.9;
+    const pulse = 1 + Math.sin(t * 7.5) * 0.035;
+    c.shield.scale.set(pulse, pulse, 1);
   }
 }

@@ -6,7 +6,7 @@ const DEFAULT_OUTFITS = ['ren-flame', 'champ-classic', 'dash-street'];
 const DEFAULTS = {
   world: 'mumbai',
   unlocked: 1,
-  unlockedByWorld: { tokyo: 1, mumbai: 1, paris: 1 },
+  unlockedByWorld: { tokyo: 1, mumbai: 1, paris: 1, sf: 1 },
   stars: {},
   best: {},
   coins: 0,
@@ -22,13 +22,14 @@ const DEFAULTS = {
 
 function sanitize(raw) {
   const s = { ...DEFAULTS, ...(raw && typeof raw === 'object' ? raw : {}) };
-  if (!['tokyo', 'mumbai', 'paris'].includes(s.world)) s.world = 'tokyo';
+  if (!['tokyo', 'mumbai', 'paris', 'sf'].includes(s.world)) s.world = 'tokyo';
   const legacyTokyo = Math.max(1, Math.min(5, parseInt(s.unlocked, 10) || 1));
   const uw = s.unlockedByWorld && typeof s.unlockedByWorld === 'object' ? s.unlockedByWorld : {};
   s.unlockedByWorld = {
     tokyo: Math.max(legacyTokyo, Math.min(5, parseInt(uw.tokyo, 10) || 1)),
     mumbai: Math.max(1, Math.min(5, parseInt(uw.mumbai, 10) || 1)),
     paris: Math.max(1, Math.min(5, parseInt(uw.paris, 10) || 1)),
+    sf: Math.max(1, Math.min(5, parseInt(uw.sf, 10) || 1)),
   };
   s.unlocked = s.unlockedByWorld.tokyo;
   s.coins = Math.max(0, parseInt(s.coins, 10) || 0);

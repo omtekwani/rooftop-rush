@@ -32,12 +32,23 @@ const FALLBACK_ORDERS = {
     { customer: 'Student Lucas', item: '4 pistachio croissants & hot cocoa', note: 'Architecture deadline tonight. Send butter and courage.' },
     { customer: 'Boutique Colette', item: 'Signature almond croissant box', note: 'Deliver before twilight for five gleaming stars and a huge smile.' },
   ],
+  sf: [
+    { customer: 'Founder Maya', item: 'Titanium prototype smartphone', note: 'Our keynote demo goes live in five minutes. Do not crack the screen!' },
+    { customer: 'Engineer Raj', item: 'Foldable 5G test phone + cable', note: 'Battery is at 3% on the roof server deck. Run like fiber optic!' },
+    { customer: 'Designer Chloe', item: 'Coral flagship phone + case', note: 'Golden Gate shoot starts at sunset. I need that pro camera lens now.' },
+    { customer: 'Barista Leo', item: 'Replacement POS mobile scanner', note: 'Morning espresso line out the door—save our café!' },
+    { customer: 'Vlogger Kai', item: 'Cinema smartphone rig', note: 'Streaming live from Alamo Square! Make the rooftop jump look epic.' },
+    { customer: 'AI Researcher Sam', item: 'Neural-chip dev phone', note: 'Handle gently—that prototype is worth more than my bicycle.' },
+    { customer: 'Skate Crew SoMa', item: 'Refurbished rugged action phone', note: 'Meet us by the water tower before the bay fog rolls in!' },
+    { customer: 'Captain Elena', item: 'Waterproof bayfront smartphone', note: 'Pier 39 ferry departs soon. Sprint past those cable-car wires!' },
+  ],
 };
 
 const PLACES = {
   tokyo: ['rooftop garden', 'helipad', 'water tower deck', 'neon billboard ledge', 'karaoke bar roof', 'sky lounge'],
   mumbai: ['chawl terrace', 'sea-facing parapet', 'Sintex tank deck', 'gully-cricket terrace', 'fairy-light balcony', 'dish-antenna roof'],
   paris: ['mansard terrace', 'Montmartre balcony', 'bistro rooftop', 'zinc dormer ledge', 'Seine-view attic', 'boulangerie deck'],
+  sf: ['Victorian bay terrace', 'Painted Ladies ledge', 'redwood tower deck', 'cable-car loft roof', 'SoMa startup rooftop', 'Golden Gate overlook'],
 };
 
 const FALLBACK_REVIEWS = {
@@ -70,6 +81,16 @@ const FALLBACK_REVIEWS = {
     late: ['Sacré bleu! Night fell and the espresso went cold. One star.', 'The Eiffel Tower sparkled before you arrived!'],
     crashed: ['Oh là là! Did you tumble into a chimney stack?! My macarons!', 'Heard the bistro chairs scatter from my balcony! Give it another try.'],
     fell: ['My baguette is floating somewhere near the Seine! Mind the rooftop gap.', 'A pigeon just adopted my croissant down in the alley!'],
+  },
+  sf: {
+    delivered: {
+      5: ['Zero scratches, 100% battery, arrived before Karl the Fog! Five stars!', 'Faster than a 5G download! Best courier in the Bay Area!'],
+      4: ['Phone intact and screen spotless. Solid rooftop sprint!', 'Beat the sunset over the Golden Gate. Great job!'],
+      3: ['Arrived just as the bay fog rolled in—phone survived!'],
+    },
+    late: ['Keynote already started! Had to borrow a flip phone. One star.', 'Fog swallowed the whole bridge before you arrived!'],
+    crashed: ['Whoa! Did you clip a redwood water tower?! Hope AppleCare covers that!', 'Saw the charging crates fly from Nob Hill! Run it back!'],
+    fell: ['My prototype phone is swimming with the sea lions at Pier 39!', 'Missed the cable-car zipline gap! Try jumping higher!'],
   },
 };
 

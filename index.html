@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#140c26" />
-    <title>Rooftop Rush · Tokyo, Mumbai &amp; Paris delivery runner</title>
-    <meta name="description" content="Run across Tokyo, Mumbai &amp; Paris rooftops to deliver packages, hot Vada Pav &amp; flaky croissants before dark. 3 couriers, power-ups, lo-fi beats, and AI customers." />
+    <title>Rooftop Rush · Tokyo, Mumbai, Paris &amp; San Francisco runner</title>
+    <meta name="description" content="Run across Tokyo, Mumbai, Paris &amp; San Francisco rooftops to deliver packages, Vada Pav, croissants &amp; flagship phones before dark." />
     <meta property="og:title" content="Rooftop Rush" />
-    <meta property="og:description" content="Deliver across Tokyo, Mumbai &amp; Paris rooftops before the sun goes down." />
+    <meta property="og:description" content="Deliver across Tokyo, Mumbai, Paris &amp; San Francisco rooftops before the sun goes down." />
     <meta property="og:image" content="/cover.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -45,7 +45,7 @@
         <div id="hud-combo" class="hud-combo" hidden>×2</div>
       </div>
       <div class="hud-powerups">
-        <span id="pu-shield" class="pu-chip shield" hidden>Shield</span>
+        <span id="pu-shield" class="pu-chip shield" hidden><img src="/pickups/shield-icon.webp" alt="" width="16" height="16" /><span id="pu-shield-lbl" class="pu-label">Shield</span><b id="pu-shield-t" class="pu-time">4.5s</b><i class="pu-bar"><em id="pu-shield-bar"></em></i></span>
         <span id="pu-magnet" class="pu-chip magnet" hidden><img src="/pickups/magnet.webp" alt="" width="16" height="16" /><span class="pu-label">Magnet</span><b id="pu-magnet-t" class="pu-time">7.0s</b><i class="pu-bar"><em id="pu-magnet-bar"></em></i></span>
         <span id="pu-double" class="pu-chip double" hidden><span class="pu-label">2× Coins</span><b id="pu-double-t" class="pu-time">8.0s</b><i class="pu-bar"><em id="pu-double-bar"></em></i></span>
         <span id="pu-boost" class="pu-chip boost" hidden><span id="pu-boost-lbl" class="pu-label">Boost</span><b id="pu-boost-t" class="pu-time">3.0s</b><i class="pu-bar"><em id="pu-boost-bar"></em></i></span>
@@ -66,6 +66,7 @@
             <button class="world-tab" data-world="tokyo"><b>Tokyo</b><small>東京 · Neon</small></button>
             <button class="world-tab" data-world="mumbai"><b>Mumbai</b><small>मुंबई · Vada Pav</small></button>
             <button class="world-tab" data-world="paris"><b>Paris</b><small>Paris · Croissant</small></button>
+            <button class="world-tab" data-world="sf"><b>San Francisco</b><small>SF · Mobile</small></button>
           </div>
           <div class="title-meta">
             <span class="wallet-pill"><i class="coin-dot"></i><b id="title-coins">0</b></span>
@@ -126,6 +127,7 @@
             <button class="world-tab" data-world="tokyo"><b>Tokyo · 東京</b><small>Neon Package Rush · 5 districts</small></button>
             <button class="world-tab" data-world="mumbai"><b>Mumbai · मुंबई</b><small>Hot Vada Pav Rush · 5 districts</small></button>
             <button class="world-tab" data-world="paris"><b>Paris · France</b><small>Croissant Rush · 5 districts</small></button>
+            <button class="world-tab" data-world="sf"><b>San Francisco · SF</b><small>Mobile Rush · 5 districts</small></button>
           </div>
 
           <div id="daily-banner" class="daily-banner">
