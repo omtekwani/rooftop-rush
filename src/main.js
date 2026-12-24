@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import './style.css';
 import { WORLDS, getWorldLevels, LEVELS, DEMO, DIFFICULTIES, getLevelConfig, getDailyChallenge } from './levels.js';
 import { store, todayKey, yesterdayKey } from './store.js';
-import { getOrder, getReview } from './ai.js';
+import { getOrder, getReview } from './customers.js';
 import { sfx } from './audio.js';
 import avatarData from './data/avatars.json';
 import {
@@ -1375,7 +1375,6 @@ function renderShop() {
   show('screen-shop');
 }
 
-let orderToken = 0;
 function syncDiffPicker() {
   const diffId = store.load().difficulty;
   document.querySelectorAll('.diff-btn').forEach((btn) => {
@@ -1388,7 +1387,7 @@ function syncDiffPicker() {
   }
 }
 
-async function openOrder(level, daily = null) {
+function openOrder(level, daily = null) {
   sfx.unlock();
   sfx.setDucked(true);
   state.pendingBaseLevel = level;
@@ -1396,26 +1395,14 @@ async function openOrder(level, daily = null) {
   state.pendingLevel = getLevelConfig(level, store.load().difficulty, daily);
   const wName = (WORLDS[level.world] || WORLDS.tokyo).name;
   $('order-tag').textContent = daily ? `${wName} Daily · ${daily.mod.label}` : `${wName} · District ${level.id}`;
-  $('btn-start').disabled = true;
-  $('order-loading').hidden = false;
-  $('order-body').hidden = true;
-  $('order-source').textContent = '';
-  syncDiffPicker();
-  show('screen-order');
-  const tok = ++orderToken;
-  const order = await getOrder(state.pendingLevel);
-  if (tok !== orderToken) return;
+  const order = getOrder(state.pendingLevel);
   state.order = order;
   $('order-customer').textContent = order.customer;
   $('order-item').textContent = order.item;
   $('order-note').textContent = `“${order.note}”`;
   $('order-address').textContent = order.address;
   syncDiffPicker();
-  $('order-source').textContent = order.source === 'ai' ? 'Written by Gemini' : 'Offline customer';
-  $('order-source').className = `source ${order.source === 'ai' ? 'ai' : ''}`;
-  $('order-loading').hidden = true;
-  $('order-body').hidden = false;
-  $('btn-start').disabled = false;
+  show('screen-order');
   if (!isTouch) $('btn-start').focus();
 }
 
@@ -1826,8 +1813,7 @@ function updateEnding(dt) {
 }
 
 // ---------------------------------------------------------------- results
-let reviewToken = 0;
-async function showResult() {
+function showResult() {
   state.mode = 'result';
   $('hud').hidden = true;
   $('countdown').hidden = true;
@@ -1913,21 +1899,12 @@ async function showResult() {
 
   $('btn-next').hidden = !(o === 'delivered' && L.id < worldLevels.length && !L.daily);
   $('review-name').textContent = state.order ? state.order.customer : 'Customer';
-  $('review-source').textContent = '';
-  $('review-text').textContent = 'Customer is typing…';
-  $('review-text').className = 'loading';
+  const order = state.order || { customer: 'Customer', item: 'a package' };
+  const review = getReview(order, L, { outcome: o, stars: Math.max(1, stars), timeLeft });
+  $('review-text').textContent = `“${review.text}”`;
   show('screen-result');
   const first = !$('btn-next').hidden ? $('btn-next') : $('btn-retry');
   if (!isTouch) first.focus();
-
-  const tok = ++reviewToken;
-  const order = state.order || { customer: 'Customer', item: 'a package' };
-  const review = await getReview(order, L, { outcome: o, stars: Math.max(1, stars), timeLeft });
-  if (tok !== reviewToken) return;
-  $('review-text').textContent = `“${review.text}”`;
-  $('review-text').className = '';
-  $('review-source').textContent = review.source === 'ai' ? 'Written by Gemini' : 'Offline review';
-  $('review-source').className = `source ${review.source === 'ai' ? 'ai' : ''}`;
 }
 
 // ---------------------------------------------------------------- visuals
@@ -2100,7 +2077,7 @@ $('btn-shop-back').addEventListener('click', () => { syncWallets(); show('screen
 $('btn-how').addEventListener('click', () => show('screen-how'));
 $('btn-how-back').addEventListener('click', () => show('screen-title'));
 $('btn-levels-back').addEventListener('click', () => { syncWallets(); show('screen-title'); });
-$('btn-order-back').addEventListener('click', () => { orderToken++; renderLevels(); });
+$('btn-order-back').addEventListener('click', () => { renderLevels(); });
 $('btn-start').addEventListener('click', () => startLevel(state.pendingLevel));
 $('btn-daily').addEventListener('click', () => {
   const wid = store.load().world || 'tokyo';
@@ -2126,15 +2103,14 @@ $('btn-pause').addEventListener('click', pauseGame);
 $('btn-resume').addEventListener('click', resumeGame);
 $('btn-restart').addEventListener('click', () => startLevel(state.level));
 $('btn-quit').addEventListener('click', () => { startDemo(); renderLevels(); });
-$('btn-retry').addEventListener('click', () => { reviewToken++; startLevel(state.level); });
+$('btn-retry').addEventListener('click', () => { startLevel(state.level); });
 $('btn-next').addEventListener('click', () => {
-  reviewToken++;
   const wid = state.level.world || 'tokyo';
   const next = getWorldLevels(wid)[state.level.id];
   startDemo();
   if (next) openOrder(next, null); else renderLevels();
 });
-$('btn-res-levels').addEventListener('click', () => { reviewToken++; startDemo(); renderLevels(); });
+$('btn-res-levels').addEventListener('click', () => { startDemo(); renderLevels(); });
 
 function syncMusicToggle() {
   const m = store.load().musicMuted;

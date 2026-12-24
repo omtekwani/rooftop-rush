@@ -15,7 +15,7 @@ Sprint across **4 distinct cities and 20 districts**, dodge themed obstacles, ju
 - **3 high-resolution couriers + outfits:** **Ren** (Neon Courier), **Champ** (#1 Crown Runner), and **Dash** (Hoodie Skater), each animated from aligned `4×3` WebP sprite atlases with delivery backpacks and 3D backward-fall crash physics.
 - **Difficulty modes & Daily Challenge:** Easy (`4.5s` opening shield), Medium (1 stumble grace), and Hard (`1.6×` coins), plus a daily modifier challenge and streak tracking saved in `localStorage`.
 - **Power-ups with live timers:** Magnet, Boost (`Chai Turbo` / `Croissant Boost` / `5G Turbo`), `2× Coins`, and a holographic hexagonal **`4.5s` Energy Shield** with shrinking progress bars.
-- **Offline-first customer orders & reviews:** Works immediately with rich built-in city-specific orders/reviews. Optionally enable live **Google Gemini** orders/reviews via `GEMINI_API_KEY` on Vercel.
+- **City-themed customer orders & reviews:** 100% client-side built-in orders and post-run reviews tailored to Tokyo, Mumbai, Paris, and San Francisco — instant load with zero backend or API keys required.
 
 ## Controls
 
@@ -31,38 +31,42 @@ Sprint across **4 distinct cities and 20 districts**, dodge themed obstacles, ju
 - [Three.js](https://threejs.org) (`InstancedMesh`, merged geometries, cel-shaded toon lighting, zero fullscreen bloom overhead)
 - **10 custom low-poly Blender 5.3 `.glb` props** (Mumbai: Sintex tank, `thela` cart, palm tree, auto-rickshaw; Paris: café table, chimney stack, street lamp; San Francisco: tech crates, redwood water tower, trolley pole)
 - [Vite](https://vite.dev) build pipeline
-- Optional [Vercel Function](https://vercel.com/docs/functions) (`api/customer.js`) calling the Gemini API strictly server-side
 - Web Audio API SFX + **4 per-city seamless lo-fi MP3 loops** (`tokyo-lofi.mp3`, `mumbai-lofi.mp3`, `paris-lofi.mp3`, `sf-lofi.mp3`)
 
 ## Run locally
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173 (uses built-in offline customers)
+npm run dev        # http://localhost:5173
 npm run build      # production build in dist/
 ```
 
 ## Deploy to Vercel
 
 1. Push this repo to GitHub.
-2. On [vercel.com](https://vercel.com) → **Add New → Project** → import the repo (Vite is detected automatically; security headers live in `vercel.json`).
-3. Optional: add `GEMINI_API_KEY` in **Settings → Environment Variables** to enable live AI orders/reviews. **Before enabling a live key**, add a Vercel Firewall rate-limit rule on `/api/customer` and set a spending cap in Google AI Studio.
-4. Every `git push` to `main` redeploys automatically.
+2. On [vercel.com](https://vercel.com) → **Add New → Project** → import the repo (Vite is detected automatically; security headers live in `vercel.json`). Every `git push` to `main` redeploys automatically.
 
 ## Privacy
 
-No accounts, logins, or analytics trackers are used. Game progress, streaks, and settings are stored locally in your browser (`localStorage`). Google Fonts are loaded from `fonts.googleapis.com` / `fonts.gstatic.com`. When `GEMINI_API_KEY` is configured on a deployment, only short game-run text (city, district, outcome, stars, time left) is sent to Gemini.
+No accounts, backend, logins, or analytics trackers are used. Game progress, streaks, and settings are stored locally in your browser (`localStorage`). Google Fonts are loaded from `fonts.googleapis.com` / `fonts.gstatic.com`.
+
+## Creator
+
+Built by **Om Tekwani** — follow for more free web games and builds:
+
+- [X (@omTekwani75)](https://x.com/omTekwani75)
+- [LinkedIn (Om Tekwani)](https://www.linkedin.com/in/om-tekwani/)
+- [GitHub (omtekwani)](https://github.com/omtekwani)
 
 ## Project structure
 
 ```
-api/customer.js       Optional Vercel serverless function → Gemini (orders + reviews)
 src/main.js           Game loop, world generation, physics, input, HUD & UI flow
 src/courier.js        Sprite-atlas & 3D courier renderer, holo-shield & mobile badge
 src/levels.js         4 worlds (20 districts), difficulties & Daily Challenge
 src/worlds/           Dedicated Mumbai, Paris & San Francisco 3D builders (.glb props)
 src/textures.js       Procedural facades, roofs, signs, badges & UI textures
-src/ai.js             Client for /api/customer with built-in offline fallbacks
+src/customers.js      Client-side city-themed customer orders & post-run reviews
 src/audio.js          Web Audio SFX + per-world lo-fi MP3 loop switcher
 src/store.js          localStorage progress, unlocks & streak persistence
 src/data/avatars.json 3 couriers and outfit definitions
@@ -71,5 +75,5 @@ public/worlds/        Blender 5.3 .glb prop packs per city
 public/audio/         4 per-city seamless lo-fi MP3 loops
 public/pickups/       Magnet & holographic energy shield WebP assets
 vercel.json           Security headers (CSP in report-only mode)
-index.html            Screens, HUD, world tabs & privacy note
+index.html            Screens, HUD, world tabs, privacy note & creator follow links
 ```

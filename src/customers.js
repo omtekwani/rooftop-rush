@@ -1,7 +1,6 @@
-// Talks to /api/customer (Gemini) with rich city-specific offline fallbacks
-// for both Tokyo and Mumbai (Vada Pav rooftop delivery!).
+// Built-in city-specific customer orders & post-run reviews (100% client-side).
 
-const FALLBACK_ORDERS = {
+const ORDERS = {
   tokyo: [
     { customer: 'Grandma Sachiko', item: 'Extra-spicy ramen kit', note: 'If the noodles go soggy I will tell the entire building, and they will believe me.' },
     { customer: 'DJ Kitsune', item: 'Glowing vinyl record', note: 'My set starts at sundown. No record, no party, no mercy.' },
@@ -51,7 +50,7 @@ const PLACES = {
   sf: ['Victorian bay terrace', 'Painted Ladies ledge', 'redwood tower deck', 'cable-car loft roof', 'SoMa startup rooftop', 'Golden Gate overlook'],
 };
 
-const FALLBACK_REVIEWS = {
+const REVIEWS = {
   tokyo: {
     delivered: {
       5: ['Arrived before the streetlights turned on. Absolute legend. Five stars!', 'I blinked and it was here. Are you a courier or a ninja?'],
@@ -95,64 +94,21 @@ const FALLBACK_REVIEWS = {
 };
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-async function callApi(body) {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 9000);
-  try {
-    const res = await fetch('/api/customer', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: ctl.signal,
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-export async function getOrder(level) {
+export function getOrder(level) {
   const city = level.world || 'tokyo';
   const places = PLACES[city] || PLACES.tokyo;
-  try {
-    const d = await callApi({ kind: 'order', city, level: level.id, district: level.district });
-    if (d && d.customer && d.item && d.note) {
-      return {
-        customer: clip(d.customer, 40),
-        item: clip(d.item, 60),
-        note: clip(d.note, 180),
-        address: clip(d.address || `${cap(pick(places))}, ${level.district}`, 60),
-        source: 'ai',
-      };
-    }
-  } catch { /* fall through to offline order */ }
-  const o = pick(FALLBACK_ORDERS[city] || FALLBACK_ORDERS.tokyo);
-  return { ...o, address: `${cap(pick(places))}, ${level.district}`, source: 'offline' };
+  const o = pick(ORDERS[city] || ORDERS.tokyo);
+  return { ...o, address: `${cap(pick(places))}, ${level.district}` };
 }
 
-export async function getReview(order, level, result) {
+export function getReview(_order, level, result) {
   const city = level.world || 'tokyo';
-  try {
-    const d = await callApi({
-      kind: 'review',
-      city,
-      district: level.district,
-      customer: order.customer,
-      item: order.item,
-      outcome: result.outcome,
-      stars: result.stars,
-      timeLeft: Math.round(result.timeLeft),
-    });
-    if (d && d.review) return { text: clip(d.review, 220), source: 'ai' };
-  } catch { /* fall through */ }
-  const bank = FALLBACK_REVIEWS[city] || FALLBACK_REVIEWS.tokyo;
+  const bank = REVIEWS[city] || REVIEWS.tokyo;
   const starKey = Math.max(3, Math.min(5, result.stars));
   const text = result.outcome === 'delivered'
     ? pick(bank.delivered[starKey] || bank.delivered[3])
     : pick(bank[result.outcome] || bank.crashed);
-  return { text, source: 'offline' };
+  return { text };
 }

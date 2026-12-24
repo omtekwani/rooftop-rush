@@ -2,7 +2,7 @@
   "name": "rooftop-rush",
   "version": "1.0.0",
   "private": true,
-  "description": "Rooftop Rush: an anime neon-Tokyo rooftop delivery runner for the browser, with Gemini-written customers.",
+  "description": "Rooftop Rush: a 3D rooftop delivery runner across Tokyo, Mumbai, Paris & San Francisco.",
   "type": "module",
   "scripts": {
     "dev": "vite",

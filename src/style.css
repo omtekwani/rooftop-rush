@@ -54,11 +54,11 @@ html, body {
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .screen-title { justify-content: flex-start; align-items: flex-end; background: linear-gradient(90deg, rgba(10, 6, 22, 0.72) 0%, rgba(10, 6, 22, 0.12) 65%); }
-.title-block { max-width: 540px; padding: 0 0 6vh 4vw; }
-.kicker { margin: 0 0 6px; color: var(--sun); font-size: 16px; letter-spacing: 0.26em; font-weight: 700; }
+.title-block { max-width: 540px; padding: 0 0 2.5vh 4vw; }
+.kicker { margin: 0 0 4px; color: var(--sun); font-size: 14px; letter-spacing: 0.24em; font-weight: 700; }
 .logo {
   margin: 0;
-  font-size: clamp(54px, 11vw, 112px);
+  font-size: clamp(48px, min(9.5vw, 13vh), 104px);
   line-height: 0.88;
   font-weight: 700;
   text-transform: uppercase;
@@ -66,7 +66,7 @@ html, body {
   text-shadow: 4px 4px 0 var(--pink);
 }
 .logo span { display: block; color: var(--gold); text-shadow: 4px 4px 0 #8a2a5a; }
-.tagline { color: var(--ink); opacity: 0.9; font-size: 17px; line-height: 1.45; margin: 16px 0 18px; max-width: 34ch; }
+.tagline { color: var(--ink); opacity: 0.9; font-size: 15.5px; line-height: 1.4; margin: 10px 0 12px; max-width: 36ch; }
 
 .title-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
 .wallet-pill, .streak-pill {
@@ -101,9 +101,10 @@ html, body {
 .row-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.title-block .actions { margin-top: 12px; }
 .actions.column { flex-direction: column; }
 .privacy-note {
-  margin-top: 14px;
+  margin: 10px 0 0;
   max-width: 440px;
   font-size: 11.5px;
   line-height: 1.45;
@@ -112,6 +113,50 @@ html, body {
 }
 .privacy-note a { color: var(--cyan); text-decoration: none; border-bottom: 1px dotted rgba(63, 240, 255, 0.45); }
 .privacy-note a:hover { opacity: 1; }
+
+.social-follow {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.social-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  font-weight: 700;
+}
+.social-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.social-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--ink);
+  background: rgba(18, 12, 36, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  transition: transform 0.12s, background 0.12s, border-color 0.12s;
+}
+.social-btn:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+.social-x:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.55);
+  transform: translateY(-1px);
+}
+.social-li {
+  border-color: rgba(10, 102, 194, 0.55);
+  background: rgba(10, 102, 194, 0.22);
+}
+.social-li:hover {
+  background: rgba(10, 102, 194, 0.38);
+  border-color: #38bdf8;
+  transform: translateY(-1px);
+}
 
 .btn {
   font: inherit;
@@ -305,10 +350,6 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; margin-right: 3p
 
 /* order card */
 .tag { display: inline-block; margin: 0; padding: 4px 10px; border-radius: 6px; background: rgba(255, 138, 61, 0.16); color: var(--sun); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-.source { font-size: 12px; color: var(--muted); }
-.source.ai { color: var(--cyan); }
-.loading { color: var(--muted); padding: 14px 0; animation: blink 1.2s ease-in-out infinite; }
-@keyframes blink { 50% { opacity: 0.45; } }
 .order h2 { font-size: 28px; margin-bottom: 10px; }
 .field { display: flex; gap: 12px; align-items: baseline; margin: 6px 0; font-size: 15px; }
 .field span { color: var(--muted); width: 72px; flex: none; font-size: 13px; }
@@ -450,5 +491,5 @@ blockquote { margin: 12px 0; padding: 11px 15px; border-left: 3px solid var(--pi
   .char-card img { width: 78px; height: 78px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .screen[data-active], .countdown, .loading, .hud-pop { animation: none; }
+  .screen[data-active], .countdown, .hud-pop { animation: none; }
 }
