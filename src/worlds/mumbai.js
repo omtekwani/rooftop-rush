@@ -274,7 +274,3 @@ export function buildMumbaiObstacle(type, mesh, mMats, pick, bMats) {
 
   return null;
 }
-
-export function isMumbaiAssetsReady() {
-  return Boolean(glbCache.sintex && glbCache.thela);
-}

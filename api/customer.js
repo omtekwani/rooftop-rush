@@ -17,12 +17,12 @@ const CITIES = {
   sf: {
     name: 'San Francisco',
     theme: 'a foggy rooftop AI-gadget & smartphone delivery runner game',
-    districts: ['Mission', 'Castro', 'SoMa', 'Financial District', 'Embarcadero'],
+    districts: ['Alamo Square', 'Chinatown', 'Nob Hill', 'SoMa', "Fisherman's Wharf"],
   },
   paris: {
     name: 'Paris',
     theme: 'a sunset rooftop bakery & croissant delivery runner game',
-    districts: ['Montmartre', 'Le Marais', 'Latin Quarter', 'Saint-Germain', 'Champ de Mars'],
+    districts: ['Montmartre', 'Le Marais', 'Champs-Élysées', 'Saint-Germain', 'Trocadéro'],
   },
 };
 const OUTCOMES = {
@@ -31,6 +31,33 @@ const OUTCOMES = {
   crashed: 'The courier crashed into a rooftop obstacle. The delivery failed.',
   fell: 'The courier fell into a gap between buildings. The delivery failed.',
 };
+
+const MAX_BODY_BYTES = 2048;
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQ = 20;
+// Defense-in-depth per-instance limiter. Pair with a Vercel Firewall rate-limit rule
+// across all instances before enabling GEMINI_API_KEY in production.
+const ipBuckets = new Map();
+
+function isRateLimited(req) {
+  const rawIp = req.headers?.['x-vercel-forwarded-for'] || req.headers?.['x-real-ip'] || 'unknown';
+  const ip = String(rawIp).split(',')[0].trim().slice(0, 64) || 'unknown';
+  const now = Date.now();
+  const list = ipBuckets.get(ip) || [];
+  const recent = list.filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (recent.length >= RATE_MAX_REQ) {
+    ipBuckets.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  ipBuckets.set(ip, recent);
+  if (ipBuckets.size > 1000) {
+    for (const [k, v] of ipBuckets) {
+      if (!v.some((ts) => now - ts < RATE_WINDOW_MS)) ipBuckets.delete(k);
+    }
+  }
+  return false;
+}
 
 const clean = (s, n) => String(s ?? '').replace(/[^\p{L}\p{N}\s.,'!?()-]/gu, '').trim().slice(0, n);
 
@@ -43,9 +70,19 @@ export default async function handler(req, res) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return res.status(503).json({ error: 'AI is not configured on this deployment.' });
 
+  if (isRateLimited(req)) {
+    res.setHeader('Retry-After', '60');
+    return res.status(429).json({ error: 'Too many requests. Please slow down.' });
+  }
+
   let body = req.body;
   if (typeof body === 'string') {
-    try { body = JSON.parse(body); } catch { body = {}; }
+    if (body.length > MAX_BODY_BYTES) return res.status(413).json({ error: 'Payload too large.' });
+    try { body = JSON.parse(body); } catch { return res.status(400).json({ error: 'Invalid JSON body.' }); }
+  } else if (body && typeof body === 'object') {
+    if (JSON.stringify(body).length > MAX_BODY_BYTES) return res.status(413).json({ error: 'Payload too large.' });
+  } else if (body !== undefined && body !== null) {
+    return res.status(400).json({ error: 'Invalid request body.' });
   }
   body = body || {};
 

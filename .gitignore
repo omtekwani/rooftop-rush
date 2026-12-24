@@ -8,3 +8,4 @@ assets-source/
 *.log
 .DS_Store
 Thumbs.db
+AUDIT.md
