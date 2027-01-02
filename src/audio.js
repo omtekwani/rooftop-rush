@@ -141,6 +141,7 @@ export const sfx = {
   slide: () => tone(230, 0.18, 'triangle', 0.04, -120),
   coin: () => { tone(988, 0.07, 'triangle', 0.042); tone(1480, 0.09, 'triangle', 0.036, 0, 0.055); },
   boost: () => tone(320, 0.36, 'sine', 0.055, 680),
+  flutter: () => { for (let i = 0; i < 6; i++) tone(310 + (i % 2) * 90, 0.05, 'triangle', 0.045, -120, i * 0.07); },
   splash: () => tone(900, 0.12, 'sine', 0.03, -620),
   zip: () => tone(640, 0.4, 'sine', 0.045, -220),
   magnet: () => { tone(440, 0.14, 'sine', 0.045, 220); tone(660, 0.2, 'sine', 0.04, 220, 0.1); },

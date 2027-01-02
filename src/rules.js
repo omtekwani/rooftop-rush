@@ -52,6 +52,32 @@ export function patternStep(L, speed, boosting, rng = Math.random) {
   return Math.max(between(rng, L.spacing[0], L.spacing[1]), estSpd * minSec);
 }
 
+// Paris roofs can carry a mansard: run up the slates, cross the top and slide down the zinc.
+// Same numbers as in art/paris/build.py.
+export const RIDGE = { climb: 8, top: 2, down: 16, rise: 3.4 };
+export const RIDGE_LEN = RIDGE.climb + RIDGE.top + RIDGE.down;
+
+// Height of the ridge `t` metres after it starts.
+export function ridgeHeight(t) {
+  if (t <= 0 || t >= RIDGE_LEN) return 0;
+  return RIDGE.rise * Math.min(1, t / RIDGE.climb, (RIDGE_LEN - t) / RIDGE.down);
+}
+export const onSlide = (t) => t > RIDGE.climb + RIDGE.top && t < RIDGE_LEN;
+
+// Where on a roof the ridge starts, or null. Leaves room to land before it and to jump after it.
+export function planRidge(L, len, rng = Math.random) {
+  const room = len - RIDGE_LEN - 16;
+  if (!L.ridge || room < 10 || rng() >= L.ridge) return null;
+  return between(rng, 10, Math.min(24, room));
+}
+
+// The ridge hides what stands behind it, so that row always has a chimney for the pigeons to give away.
+export function planHiddenRow(L, rng = Math.random) {
+  let row;
+  do row = planPattern(L, rng); while (!row.placed.some(([, type]) => type === 'block'));
+  return row;
+}
+
 // How hard it is raining, 0..1. A level lists its showers as fractions of its time limit.
 export function rainAt(L, elapsed) {
   let wet = 0;

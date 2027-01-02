@@ -1,196 +1,84 @@
-// Dedicated Parisian Haussmann 3D world module.
-// Loads lightweight Blender 5.3 .glb French props and builds wrought-iron balustrades,
-// sloped slate-blue zinc Mansard overhangs with limestone dormers, flanking street lamps,
-// striped bistro café awnings & warm fairy-light strings!
+// Dedicated Paris 3D world module. Its models come from art/paris/build.py.
 import * as THREE from 'three';
-import { loadProp } from './props.js';
-import { surface, facade } from '../surfaces.js';
-import {
-  makeParisFacadeTexture,
-  makeParisZincRoofTexture,
-  makeCafeAwningTexture,
-} from '../textures.js';
+import { createKit, strip, edgeLight, mastSign } from './kit.js';
+import { RIDGE } from '../rules.js';
 
-const glbCache = {
-  cafeTable: null,
-  chimney: null,
-  lamp: null,
-};
-let loadPromise = null;
+const kit = createKit('/worlds/paris/');
+const { place } = kit;
+const bannerGeo = new THREE.PlaneGeometry(2.2, 0.78);
 
-export function preloadParisAssets() {
-  if (loadPromise) return loadPromise;
-  const loadOne = async (key, url) => {
-    glbCache[key] = await loadProp(url);
-  };
+const ANNEXES = ['annex_mansard', 'annex_chimneys', 'annex_studio'];
+const SMALL = ['flowers', 'flowers', 'vents', 'skylight'];
 
-  loadPromise = Promise.all([
-    loadOne('cafeTable', '/worlds/paris/cafe_table.glb'),
-    loadOne('chimney', '/worlds/paris/chimney_stack.glb'),
-    loadOne('lamp', '/worlds/paris/street_lamp.glb'),
-  ]);
-  return loadPromise;
-}
-
-export function createParisMaterials() {
-  const facadeMats = [
-    facade(makeParisFacadeTexture('#dfd3be', '#33485c', '#9e2629')),
-    facade(makeParisFacadeTexture('#d7cab2', '#2f4538', '#223e5c')),
-    facade(makeParisFacadeTexture('#e4d9c8', '#464d59', '#7d2026')),
-    facade(makeParisFacadeTexture('#cbbca4', '#394654', '#1d4d3e')),
-  ];
-
-  const awningRed = surface(0xffffff, { map: makeCafeAwningTexture('#a32428'), side: THREE.DoubleSide });
-  const awningNavy = surface(0xffffff, { map: makeCafeAwningTexture('#1f3b5b'), side: THREE.DoubleSide });
-
-  return {
-    facadeMats,
-    zincRoofTex: makeParisZincRoofTexture(),
-    iron: surface(0x1a2026, { roughness: 0.5, metalness: 0.6 }),
-    stone: surface(0xd9cdb8),
-    mansard: surface(0x3b4859, { roughness: 0.5, metalness: 0.45 }),
-    dormerWindow: new THREE.MeshBasicMaterial({ color: 0xffd082, toneMapped: false }),
-    awnings: [awningRed, awningNavy],
-    rope: new THREE.MeshBasicMaterial({ color: 0x222026 }),
-    bulb: new THREE.MeshBasicMaterial({ color: 0xffe4a0, toneMapped: false }),
-  };
-}
-
-// Shared static geometries (zero runtime alloc inside spawn functions!)
-const unitBox = new THREE.BoxGeometry(1, 1, 1);
-const mansardGeo = new THREE.BoxGeometry(2.1, 0.22, 6.2);
-const dormerGeo = new THREE.BoxGeometry(1.1, 1.15, 1.35);
-const dormerWinGeo = new THREE.BoxGeometry(0.55, 0.65, 0.08);
-const poleGeo = new THREE.CylinderGeometry(0.055, 0.065, 2.85, 8);
-const awningGeo = new THREE.BoxGeometry(2.42, 0.12, 0.95);
-const bulbGeo = new THREE.SphereGeometry(0.085, 6, 6);
-const slideBarGeo = new THREE.PlaneGeometry(2.26, 0.72);
-
-// Dress a Parisian rooftop segment with wrought-iron balustrades, slate Mansard overhangs,
-// limestone dormers, ornate green street lamps & warm fairy-light strings!
-export function dressParisRoof(group, len, roofW, pMats, rand) {
-  // 1. Wrought-iron balustrade railings + limestone corner pedestals
+// Everything here stays outside the three lanes, which end 4 m from the centre.
+// `ridge` is how far into the roof a mansard to climb starts, or null.
+function dress(group, len, roofW, mats, rand, { signs, edge, lip, spill, ridge }) {
+  const half = roofW / 2;
+  const bays = Math.max(1, Math.round(len / 5));
+  const bay = len / bays;
   for (const s of [-1, 1]) {
-    // Bottom curb
-    const curb = new THREE.Mesh(unitBox, pMats.stone);
-    curb.scale.set(0.32, 0.24, len);
-    curb.position.set(s * (roofW / 2 + 0.12), 0.12, 0);
-    group.add(curb);
-
-    // Top iron handrail
-    const rail = new THREE.Mesh(unitBox, pMats.iron);
-    rail.scale.set(0.10, 0.08, len);
-    rail.position.set(s * (roofW / 2 + 0.12), 0.72, 0);
-    group.add(rail);
-
-    // Vertical balusters spaced neatly
-    const postCount = Math.min(12, Math.max(4, Math.floor(len / 5.5)));
-    for (let i = 0; i <= postCount; i++) {
-      const z = -len / 2 + (i / postCount) * len;
-      const post = new THREE.Mesh(unitBox, pMats.iron);
-      post.scale.set(0.06, 0.56, 0.06);
-      post.position.set(s * (roofW / 2 + 0.12), 0.44, z);
-      group.add(post);
+    for (let i = 0; i < bays; i++) {
+      const z = -len / 2 + (i + 0.5) * bay;
+      place(group, Math.random() < 0.45 ? 'railing' : 'parapet', s * half, 0, z).scale.z = bay / 5;
     }
-
-    // Front & back stone coping
-    const endCap = new THREE.Mesh(unitBox, pMats.stone);
-    endCap.scale.set(roofW + 0.45, 0.18, 0.34);
-    endCap.position.set(0, 0.04, s * len / 2);
-    group.add(endCap);
+    strip(group, edge, s * (half - 0.17), 0.30, 0, 0.05, 0.06, len);
+    strip(group, lip, 0, 0.03, s * len / 2, roofW + 0.3, 0.1, 0.25);
+    edgeLight(group, spill, s, half, len);
   }
 
-  // 2. Sloped slate-blue zinc Mansard overhangs with warm lit limestone dormer windows
-  const sideCount = Math.min(4, Math.max(1, Math.floor(len / 18)));
-  for (let i = 0; i < sideCount; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const zPos = -len / 2 + 9 + i * ((len - 18) / Math.max(1, sideCount - 1));
-    const slope = new THREE.Mesh(mansardGeo, pMats.mansard);
-    slope.position.set(side * (roofW / 2 + 1.0), 1.65, zPos);
-    slope.rotation.z = side * -0.58;
-    group.add(slope);
+  const ridgeLen = RIDGE.climb + RIDGE.top + RIDGE.down;
+  const middle = ridge === null ? 0 : len / 2 - ridge - ridgeLen / 2;
+  const clear = (z, room) => ridge === null || Math.abs(z - middle) > ridgeLen / 2 + room;
+  if (ridge !== null) place(group, 'ridge', 0, 0, middle);
 
-    const dormer = new THREE.Mesh(dormerGeo, pMats.stone);
-    dormer.position.set(side * (roofW / 2 + 1.15), 1.95, zPos);
-    group.add(dormer);
-
-    const dWin = new THREE.Mesh(dormerWinGeo, pMats.dormerWindow);
-    dWin.position.set(side * (roofW / 2 + 1.15), 1.95, zPos + 0.70);
-    group.add(dWin);
+  for (let z = -len / 2 + 5; z < len / 2 - 4; z += rand(6, 10)) {
+    const s = Math.random() < 0.5 ? -1 : 1;
+    if (clear(z, 1)) place(group, SMALL[Math.floor(Math.random() * SMALL.length)], s * (half - 0.5), 0, z);
   }
 
-  // 3. Flanking ornate dark-green Blender street lamps with warm lanterns
-  if (glbCache.lamp) {
-    const lampCount = Math.min(3, Math.max(1, Math.floor(len / 22)));
-    for (let i = 0; i < lampCount; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const zPos = -len / 2 + 10 + i * ((len - 20) / Math.max(1, lampCount - 1));
-      const lamp = glbCache.lamp.clone();
-      lamp.scale.setScalar(0.95);
-      lamp.position.set(side * (roofW / 2 + 0.45), 0.0, zPos);
-      group.add(lamp);
+  // Attics, chimney walls and painters' studios next door, with street lamps between them.
+  let s = Math.random() < 0.5 ? -1 : 1;
+  for (let z = len / 2 - rand(8, 14); z > -len / 2 + 5; z -= rand(13, 20)) {
+    place(group, ANNEXES[Math.floor(Math.random() * ANNEXES.length)], s * (half + 1.65), 0, z);
+    s = -s;
+    if (Math.random() < 0.5) {
+      place(group, 'sign_mast', s * (half + 0.95), 0, z);
+      mastSign(group, signs, s * (half + 0.95), z);
+    } else {
+      place(group, 'street_lamp', s * (half + 0.5), 0, z);
     }
   }
-
-  // 4. Overhead warm café fairy-light string across long rooftops
-  if (len >= 34) {
-    const lZ = rand(-len * 0.16, len * 0.16);
-    const wire = new THREE.Mesh(unitBox, pMats.rope);
-    wire.scale.set(roofW + 0.6, 0.03, 0.03);
-    wire.position.set(0, 4.45, lZ);
-    group.add(wire);
-    for (let k = -4; k <= 4; k++) {
-      const bulb = new THREE.Mesh(bulbGeo, pMats.bulb);
-      const sag = (1 - (k / 4) ** 2) * 0.28;
-      bulb.position.set(k * 1.05, 4.35 - sag, lZ);
-      group.add(bulb);
-    }
-  }
+  const lightsZ = rand(-len * 0.3, len * 0.3);
+  if (len >= 35 && clear(lightsZ, 3)) place(group, 'lights', 0, 0, lightsZ).traverse((o) => { o.userData.noShadow = true; });
 }
 
-// Build an authentic Parisian obstacle mesh (returns hitbox if handled!).
-export function buildParisObstacle(type, mesh, pMats, pick, bMats) {
-  if (type === 'low' && glbCache.cafeTable) {
-    const table = glbCache.cafeTable.clone();
-    table.scale.set(1.02, 1.0, 1.02);
-    table.position.y = 0;
-    mesh.add(table);
-    return { y0: 0, y1: 1.0, depth: 1.15, halfW: 0.88 };
+function obstacle(type, mesh, mats, pick, bMats) {
+  if (type === 'low') {
+    const name = pick(['cafe', 'bakery']);
+    place(mesh, name, 0, 0, 0);
+    strip(mesh, mats.hazardGlow, 0, name === 'cafe' ? 0.72 : 0.44, 0.47, name === 'cafe' ? 0.9 : 1.66, 0.04, 0.04);
+    return { y0: 0, y1: 1.0, depth: 1.1, halfW: 0.85 };
   }
-
-  if (type === 'block' && glbCache.chimney) {
-    const stack = glbCache.chimney.clone();
-    stack.scale.set(1.04, 1.02, 1.04);
-    stack.position.y = 0;
-    mesh.add(stack);
-    return { y0: 0, y1: 3.55, depth: 1.85, halfW: 0.96 };
-  }
-
   if (type === 'high') {
-    // Ornate wrought-iron posts + sloped striped Parisian café awning + warm bulbs + clear ▼ SLIDE ▼ strip
-    for (const px of [-1.15, 1.15]) {
-      const pole = new THREE.Mesh(poleGeo, pMats.iron);
-      pole.position.set(px, 1.42, 0);
-      mesh.add(pole);
-    }
-    const awning = new THREE.Mesh(awningGeo, pick(pMats.awnings));
-    awning.position.set(0, 2.38, 0.08);
-    awning.rotation.x = 0.28;
-    mesh.add(awning);
-
-    for (let k = -3; k <= 3; k++) {
-      const bulb = new THREE.Mesh(bulbGeo, pMats.bulb);
-      bulb.position.set(k * 0.32, 2.15, 0.44);
-      mesh.add(bulb);
-    }
-
-    const bm = pick(bMats);
-    const bar = new THREE.Mesh(slideBarGeo, bm);
-    bar.position.set(0, 1.66, 0.14);
-    mesh.add(bar);
-
+    place(mesh, 'awning', 0, 0, 0);
+    const banner = new THREE.Mesh(bannerGeo, pick(bMats));
+    banner.position.set(0, 1.68, 0.05);
+    mesh.add(banner);
     return { y0: 1.2, y1: 3.1, depth: 0.4, halfW: 1.15 };
   }
-
-  return null;
+  place(mesh, pick(['chimney', 'chimney_stone']), 0, 0, 0);
+  strip(mesh, mats.hazardGlow, 0, 1.07, 0.91, 1.84, 0.04, 0.05);
+  return { y0: 0, y1: 3.6, depth: 2.0, halfW: 1.0 };
 }
+
+// One bird: a body and two wings that `flap` turns (0 = spread flat, 1.2 = folded up).
+function pigeon() {
+  const bird = new THREE.Group();
+  place(bird, 'pigeon_body', 0, 0, 0);
+  const wings = [-1, 1].map((s) => place(bird, 'pigeon_wing', s * 0.06, 0.22, 0, s < 0 ? Math.PI : 0));
+  bird.userData.flap = (a) => wings.forEach((w) => { w.rotation.z = a; });
+  bird.userData.flap(1.45);
+  return bird;
+}
+
+export const paris = { ...kit, create: kit.createMaterials, dress, obstacle, pigeon };

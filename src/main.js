@@ -26,6 +26,7 @@ import { createBatcher } from './batcher.js';
 import { createQuality, QUALITY, QUALITY_MODES } from './quality.js';
 import {
   LANES, GRAVITY, JUMP_V, SLIDE_TIME,
+  RIDGE, RIDGE_LEN, ridgeHeight, onSlide, planRidge, planHiddenRow,
   SKID_TIME, laneGrip, rainAt, planSwing, swingX,
   planSections, planPattern, patternStep, hitsObstacle, isNearMiss, starsFor,
 } from './rules.js';
@@ -35,12 +36,7 @@ import { createRain } from './rain.js';
 import { weather } from './worlds/kit.js';
 import { tokyo } from './worlds/tokyo.js';
 import { mumbai } from './worlds/mumbai.js';
-import {
-  preloadParisAssets,
-  createParisMaterials,
-  dressParisRoof,
-  buildParisObstacle,
-} from './worlds/paris.js';
+import { paris } from './worlds/paris.js';
 import {
   preloadSfAssets,
   createSfMaterials,
@@ -51,6 +47,7 @@ import {
 // ---------------------------------------------------------------- constants
 const JUMP_BUFFER = 0.12;
 const ROOF_W = 10;
+const SLIDE_BOOST = 1.25; // how much faster a ridge's zinc side is
 const CITY_SPAN = 360;
 const CITY_COUNT = 64;
 const COIN_POOL = 180;
@@ -364,12 +361,12 @@ function applyTimeOfDay(p, wet = 0) {
 
 // ---------------------------------------------------------------- materials & shared geometries
 // Each city's textures, materials and props are only made when that city is first chosen.
-// Tokyo and Mumbai have full Blender kits. A kit replaces whole buildings, so it only joins in
+// Tokyo, Mumbai and Paris have full Blender kits. A kit replaces whole buildings, so it only joins in
 // once every file has arrived (see useCityKit); until then the built-in shapes below are used.
 const CITY_KITS = {
   tokyo,
   mumbai,
-  paris: { preload: preloadParisAssets, create: createParisMaterials, roofTex: 'zincRoofTex', dress: dressParisRoof, obstacle: buildParisObstacle },
+  paris,
   sf: { preload: preloadSfAssets, create: createSfMaterials, roofTex: 'roofTex', dress: dressSfRoof, obstacle: buildSfObstacle },
 };
 const tokyoRoofTex = makeRoofTexture([63, 57, 84], 'rgba(255, 225, 160, 0.14)');
@@ -802,7 +799,7 @@ const state = {
   anim: 0, shake: 0, cd: 0, goHideT: 0, hintT: 0, popT: 0, seen: new Set(), timeOfDay: 0.3,
   shopCharId: 'ren',
 };
-let segments = [], obstacles = [], pickups = [], finishObj = null;
+let segments = [], obstacles = [], pickups = [], flocks = [], finishObj = null;
 let genD = 0, finishPlaced = false, nextBoostD = 0, nextPowerD = 0;
 
 // ---------------------------------------------------------------- world generation
@@ -830,9 +827,11 @@ function addRoof(d0, len, opts = {}) {
   slab.position.y = -0.2;
   group.add(slab);
 
+  // Needs the Blender ridge, so there are none until the city's files have arrived.
+  const ridge = kit && kit.pigeon && !opts.empty && !opts.finish ? planRidge(state.level, len) : null;
   if (kit) {
     kit.dress(group, len, ROOF_W, kit.mats, rand, {
-      signs: signsFor(activeWorldId).sMats, edge: mats.edgeCyan, lip: mats.edgePink, spill: spillMat,
+      signs: signsFor(activeWorldId).sMats, edge: mats.edgeCyan, lip: mats.edgePink, spill: spillMat, ridge,
     });
   } else {
     for (const s of [-1, 1]) {
@@ -865,11 +864,71 @@ function addRoof(d0, len, opts = {}) {
       ventCount++;
     }
   }
-  segments.push({ type: 'roof', d0, d1, slots: scenery.add(group, true) });
+  segments.push({ type: 'roof', d0, d1, ridge: ridge === null ? null : d0 + ridge, slots: scenery.add(group, true) });
   genD = d1;
   const endMargin = Math.max(12, (state.level.s1 || 14) * 0.95);
-  if (!opts.empty) populate(d0 + 14, opts.finish ? state.level.distance - 24 : d1 - endMargin);
+  const last = opts.finish ? state.level.distance - 24 : d1 - endMargin;
+  if (ridge !== null) {
+    populate(d0 + 14, d0 + ridge - 6);
+    addRidgeRun(d0 + ridge, last);
+  } else if (!opts.empty) populate(d0 + 14, last);
   if (opts.finish) addFinish(state.level.distance);
+}
+
+// What a ridge hides: the row behind it, the pigeons that give it away and coins down the slide.
+function addRidgeRun(r0, last) {
+  const L = state.level;
+  const foot = r0 + RIDGE_LEN;
+  const d = foot + Math.max(10, L.s1 * SLIDE_BOOST * 0.7);
+  let to = randInt(0, 2);
+  if (d < last) {
+    const row = planHiddenRow(L);
+    placePattern(d, row);
+    const used = row.placed.map(([ln]) => ln);
+    const free = [0, 1, 2].filter((l) => !used.includes(l));
+    if (free.length) to = pick(free);
+    for (const [ln, type] of row.placed) if (type === 'block') addFlock(r0 + RIDGE.climb + 1, ln);
+    populate(d + patternStep(L, state.speed, state.boostT > 0), last);
+  }
+  const from = randInt(0, 2);
+  for (let t = RIDGE.climb + RIDGE.top + 1; t < RIDGE_LEN; t += 2) {
+    addPickup(r0 + t, t < RIDGE_LEN - 9 ? from : to, ridgeHeight(t) + 0.55, 'coin');
+  }
+}
+
+// Pigeons sit in a lane that is blocked further on, and fly up when the runner gets close.
+function addFlock(d, lane) {
+  const kit = cityKit(activeWorldId);
+  const birds = [-0.55, 0.05, 0.6].map((dx, i) => {
+    const mesh = kit.pigeon();
+    mesh.scale.setScalar(1.5);
+    mesh.position.set(LANES[lane] + dx, RIDGE.rise, -d + (i % 2) * 0.5 - 0.2);
+    mesh.rotation.y = rand(-2.5, 2.5);
+    return { mesh, slots: scenery.add(mesh, true), vx: dx * 4 + rand(-1, 1), vy: rand(4, 6), vz: -rand(8, 11) };
+  });
+  flocks.push({ d, lane, birds, t: 0 });
+}
+
+function updateFlocks(dt) {
+  for (const f of flocks) {
+    if (f.t === 0) {
+      if (f.d - state.dist > 11) continue;
+      sfx.flutter();
+    }
+    f.t += dt;
+    for (const b of f.birds) {
+      b.mesh.position.x += b.vx * dt;
+      b.mesh.position.y += b.vy * dt;
+      b.mesh.position.z += b.vz * dt;
+      b.mesh.rotation.y += (Math.atan2(-b.vx, -b.vz) - b.mesh.rotation.y) * Math.min(1, dt * 8);
+      b.mesh.userData.flap(Math.sin(f.t * 38 + b.vy) * 0.9);
+      scenery.move(b.slots, b.mesh);
+    }
+  }
+  compactInPlace(flocks, (f) => (f.t > 2.5 ? (removeFlock(f), false) : true));
+}
+function removeFlock(f) {
+  for (const b of f.birds) scenery.remove(b.slots);
 }
 
 function addGap(d0, len) {
@@ -949,9 +1008,9 @@ function populate(from, to) {
   }
 }
 
-function placePattern(d) {
+function placePattern(d, row = planPattern(state.level)) {
   const L = state.level;
-  const { kind, placed } = planPattern(L);
+  const { kind, placed } = row;
   // Moving washing only hangs on its own, so it never sweeps across another obstacle.
   const moves = kind === 'single' && placed[0][1] === 'high' && L.swing && Math.random() < L.swing;
   for (const [ln, t] of placed) addObstacle(d, ln, t, moves);
@@ -1138,6 +1197,7 @@ function cleanup() {
 function clearWorld() {
   segments.forEach(disposeSeg);
   obstacles.forEach(removeObstacle);
+  flocks.forEach(removeFlock);
   for (const p of pickups) {
     if (p.type === 'coin') {
       if (!p.taken) releaseCoinSlot(p.slot);
@@ -1146,15 +1206,19 @@ function clearWorld() {
     }
   }
   if (finishObj) { disposeSeg(finishObj); finishObj = null; }
-  segments = []; obstacles = []; pickups = [];
+  segments = []; obstacles = []; pickups = []; flocks = [];
 }
 
+// Height of the roof at `d`, or null over a gap.
 function groundAt(d) {
   for (let i = 0; i < segments.length; i++) {
     const s = segments[i];
-    if (s.type === 'roof' && d >= s.d0 - 0.3 && d <= s.d1 + 0.3) return 0;
+    if (s.type === 'roof' && d >= s.d0 - 0.3 && d <= s.d1 + 0.3) return s.ridge === null ? 0 : ridgeHeight(d - s.ridge);
   }
   return null;
+}
+function slidingAt(d) {
+  return segments.some((s) => s.type === 'roof' && s.ridge !== null && onSlide(d - s.ridge));
 }
 function zipAt(d) {
   for (let i = 0; i < segments.length; i++) {
@@ -1175,7 +1239,7 @@ function resetRun(level) {
     crashVelZ: 0,
     shieldT: (!level.demo && diff.freeShield > 0) ? 4.5 : 0,
     stumbleLeft: level.demo ? 0 : diff.stumbleBuffer,
-    invulnT: 0, combo: 1, comboT: 0, nearMisses: 0, skidT: 0, rain: 0,
+    invulnT: 0, combo: 1, comboT: 0, nearMisses: 0, skidT: 0, rain: 0, ridden: false,
     zip: null, falling: false,
     coins: 0, coinsTotal: 0, endT: 0, outcome: null, shake: 0, hintT: 0, popT: 0, goHideT: 0,
   });
@@ -1652,6 +1716,15 @@ function updateRun(dt) {
     if (state.comboT <= 0) state.combo = 1;
   }
   if (state.zip) mult = Math.max(mult, 1.3);
+  if (state.grounded && slidingAt(state.dist)) {
+    mult = Math.max(mult, SLIDE_BOOST);
+    if (!state.ridden) {
+      sfx.slide();
+      showPop('GLISSADE!');
+    }
+    state.ridden = true;
+    state.slideT = Math.max(state.slideT, 0.12);
+  } else if (state.grounded) state.ridden = false;
   state.speed += (base * mult - state.speed) * Math.min(1, dt * 3);
   if (state.falling) state.speed *= 1 - dt * 1.5;
   state.dist += state.speed * dt;
@@ -1687,10 +1760,12 @@ function updateRun(dt) {
     state.vy -= GRAVITY * dt;
     state.y += state.vy * dt;
     const ground = groundAt(state.dist);
-    if (ground !== null && state.y <= 0 && state.y > -0.7 && !state.falling) {
+    // Feet stay on the roof when it slopes away; only a jump or an edge lifts them off.
+    const stuck = state.grounded && state.vy <= 0;
+    if (ground !== null && !state.falling && (state.y <= ground || stuck) && (state.y > ground - 0.7 || ground > 0)) {
       const wasAir = !state.grounded;
       state.grounded = true;
-      state.y = 0;
+      state.y = ground;
       state.vy = 0;
       state.coyote = 0.12;
       if (wasAir && state.rain > 0.3) {
@@ -1726,6 +1801,8 @@ function updateRun(dt) {
     o.x = o.mesh.position.x = swingX(o.lane, o.swing, state.elapsed);
     scenery.move(o.slots, o.mesh);
   }
+
+  updateFlocks(dt);
 
   if (!state.falling) {
     for (let i = 0; i < obstacles.length; i++) {
@@ -1793,9 +1870,15 @@ const HINTS = {
   block: ['Water tanks: change lane', 'Water tanks: swipe to change lane'],
   zip: ['Jump up to grab the zipline!', 'Swipe up to grab the zipline!'],
   gap: ['Jump across the gap', 'Swipe up to jump the gap'],
+  pigeons: ['Pigeons ahead: a chimney hides in that lane', 'Pigeons ahead: a chimney hides in that lane'],
 };
 function tutorialHints() {
   const t = isTouch ? 1 : 0;
+  if (flocks.length && flocks[0].d - state.dist < 30 && !state.seen.has('pigeons')) {
+    state.seen.add('pigeons');
+    showHint(HINTS.pigeons[t], 3.5);
+    return;
+  }
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
     const ahead = o.d - state.dist;
@@ -1907,6 +1990,7 @@ function updateEnding(dt) {
   } else if (state.outcome === 'late') {
     state.speed *= 1 - Math.min(1, dt * 3);
     state.dist += state.speed * dt;
+    if (state.grounded) state.y = groundAt(state.dist) || 0;
   } else if (state.outcome === 'fell') {
     state.y -= 10 * dt;
   }
@@ -2041,8 +2125,10 @@ function updateVisuals(dt) {
 
   const g = groundAt(state.dist);
   shadow.visible = g !== null && state.y > -0.5;
-  shadow.position.set(state.x, 0.03, z);
-  const s = clamp(1 - state.y * 0.2, 0.4, 1);
+  const tilt = g !== null && state.grounded && slidingAt(state.dist) ? -Math.atan(RIDGE.rise / RIDGE.down) : 0;
+  courier.group.rotation.x += (tilt - courier.group.rotation.x) * Math.min(1, dt * 12);
+  shadow.position.set(state.x, (g || 0) + 0.05, z);
+  const s = clamp(1 - (state.y - (g || 0)) * 0.2, 0.4, 1);
   shadow.scale.set(s, s, s);
   mats.shadow.opacity = sunLight.castShadow ? 0.22 : 0.35;
 
@@ -2098,7 +2184,8 @@ function updateVisuals(dt) {
   const back = portrait ? 7.6 : 6.6;
   const up = portrait ? 4.0 : 3.4;
   const fy = Math.max(-2, state.y);
-  camPos.set(state.x * 0.55, up + fy * 0.45, z + back);
+  const lift = (g || 0) * 0.5; // on a ridge the camera climbs too
+  camPos.set(state.x * 0.55, up + fy * 0.45 + lift, z + back);
   camera.position.x += (camPos.x - camera.position.x) * Math.min(1, dt * 8);
   camera.position.y += (camPos.y - camera.position.y) * Math.min(1, dt * 8);
   camera.position.z = camPos.z;
@@ -2112,7 +2199,7 @@ function updateVisuals(dt) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
     camera.updateProjectionMatrix();
   }
-  camTarget.set(state.x * 0.7, 1.3 + fy * 0.35, z - 9);
+  camTarget.set(state.x * 0.7, 1.3 + fy * 0.35 + lift, z - 9);
   camera.lookAt(camTarget);
 
   rain.update(state.mode === 'paused' ? 0 : dt, state.rain, camera, skyU.mid.value);

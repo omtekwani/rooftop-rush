@@ -145,7 +145,7 @@ used on Low and whenever the model is missing. Champ and Dash are still pictures
 
 Champ and Dash become 3D on Ren's skeleton, and outfits change the actual clothes.
 
-**Mumbai: built, waiting for a play test on a phone.**
+**Mumbai: played on a phone and live.**
 
 - New Blender kit in `art/mumbai/`. Tokyo and Mumbai share one loader (`src/worlds/kit.js`).
 - Each district has one or two showers. While it rains, landing skids for 0.6 s: changing lanes
@@ -156,6 +156,17 @@ Champ and Dash become 3D on Ren's skeleton, and outfits change the actual clothe
   180 without them.
 - Medium: 120 draw calls (168 at most) and 140,856 triangles. Low: 94 (137 at most) and 58,762.
   The menu loads 3.6 MB.
+
+**Paris: built, waiting for a play test on a phone.**
+
+- New Blender kit in `art/paris/`, on the same loader.
+- 50–80% of the roofs long enough for it carry a mansard: run up 3.4 m, cross the top, then slide
+  16 m down the zinc 25% faster while coins lead to a free lane.
+- The row behind it always has a chimney. Pigeons on top sit in that chimney's lane and fly up as
+  you get close.
+- The test bot delivered 178 of 180 full levels both with and without the mansards.
+- Medium: 115 draw calls (154 at most) and 148,366 triangles. Low: 94 (132 at most) and 57,016.
+  The menu loads 3.3 MB.
 
 ### 2.2 New features, in priority order
 1. **Endless mode:** no finish line, rising speed, a new city every 1,000 m.

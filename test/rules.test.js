@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { WORLDS, DIFFICULTIES, getWorldLevels, getLevelConfig } from '../src/levels.js';
 import {
   LANES, GRAVITY, JUMP_V, SLIDE_TIME,
-  planSections, planPattern, patternStep, hitsObstacle, SKID_TIME, laneGrip, rainAt, planSwing, swingX, isNearMiss, starsFor,
+  planSections, planPattern, patternStep, hitsObstacle, RIDGE, RIDGE_LEN, ridgeHeight, onSlide, planRidge, planHiddenRow, SKID_TIME, laneGrip, rainAt, planSwing, swingX, isNearMiss, starsFor,
 } from '../src/rules.js';
 
 function seeded(seed) {
@@ -142,5 +142,35 @@ test('moving washing stays between two neighbouring lanes and can always be slid
     for (let t = 0; t < 10; t += 0.05) { const x = swingX(lane, swing, t); lo = Math.min(lo, x); hi = Math.max(hi, x); }
     assert.ok(Math.abs(lo - Math.min(LANES[lane], LANES[swing.to])) < 0.05);
     assert.ok(Math.abs(hi - Math.max(LANES[lane], LANES[swing.to])) < 0.05);
+  }
+});
+
+test('a ridge starts and ends level with the roof, with room to land and to jump', () => {
+  assert.equal(ridgeHeight(0), 0);
+  assert.equal(ridgeHeight(RIDGE.climb + 1), RIDGE.rise);
+  assert.equal(ridgeHeight(RIDGE_LEN), 0);
+  assert.ok(!onSlide(RIDGE.climb) && onSlide(RIDGE_LEN - 1) && !onSlide(RIDGE_LEN));
+  const rng = seeded(7);
+  let built = 0;
+  for (let len = 40; len < 90; len++) {
+    for (let k = 0; k < 20; k++) {
+      const at = planRidge({ ridge: 0.6 }, len, rng);
+      if (at === null) continue;
+      built++;
+      assert.ok(at >= 10 && len - at - RIDGE_LEN >= 16, `${len}: ${at}`);
+    }
+  }
+  assert.ok(built > 100);
+  assert.equal(planRidge({}, 85, rng), null);
+});
+
+test('the row behind a ridge has a chimney and a way through', () => {
+  const rng = seeded(8);
+  for (const L of configs.filter((c) => c.ridge)) {
+    for (let k = 0; k < 50; k++) {
+      const { placed } = planHiddenRow(L, rng);
+      const blocks = placed.filter(([, type]) => type === 'block').length;
+      assert.ok(blocks >= 1 && blocks <= 2);
+    }
   }
 });

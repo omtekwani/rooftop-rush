@@ -138,12 +138,13 @@ export const WORLDS = {
       ['CRÊPERIE', 'HOT CRÊPES', '#7ad9ff'],
     ],
     finish: ['BON APPÉTIT', 'CROISSANT DROP', '#ffd26a'],
+    // ridge: how many roofs long enough for it carry a mansard to slide down.
     districts: [
-      { district: 'Montmartre',     jp: '18e', distance: 600,  time: 50, pace: 1.03, gap: 3.4, roof: [55, 85], spacing: [17, 24], zip: 0.16 },
-      { district: 'Le Marais',      jp: '4e',  distance: 850,  time: 60, pace: 0.99, gap: 3.9, roof: [50, 80], spacing: [15, 21], zip: 0.25 },
-      { district: 'Champs-Élysées', jp: '8e',  distance: 1100, time: 70, pace: 0.96, gap: 4.4, roof: [45, 75], spacing: [13, 19], zip: 0.30 },
-      { district: 'Saint-Germain',  jp: '6e',  distance: 1350, time: 78, pace: 0.95, gap: 4.9, roof: [45, 70], spacing: [12, 17], zip: 0.35 },
-      { district: 'Trocadéro',      jp: '16e', distance: 1700, time: 88, pace: 0.94, gap: 5.4, roof: [40, 65], spacing: [11, 15], zip: 0.40 },
+      { district: 'Montmartre',     jp: '18e', distance: 600,  time: 50, pace: 1.03, gap: 3.4, roof: [55, 85], spacing: [17, 24], zip: 0.16, ridge: 0.55 },
+      { district: 'Le Marais',      jp: '4e',  distance: 850,  time: 60, pace: 0.99, gap: 3.9, roof: [50, 80], spacing: [15, 21], zip: 0.25, ridge: 0.5 },
+      { district: 'Champs-Élysées', jp: '8e',  distance: 1100, time: 70, pace: 0.96, gap: 4.4, roof: [45, 75], spacing: [13, 19], zip: 0.30, ridge: 0.6 },
+      { district: 'Saint-Germain',  jp: '6e',  distance: 1350, time: 78, pace: 0.95, gap: 4.9, roof: [45, 70], spacing: [12, 17], zip: 0.35, ridge: 0.7 },
+      { district: 'Trocadéro',      jp: '16e', distance: 1700, time: 88, pace: 0.94, gap: 5.4, roof: [40, 65], spacing: [11, 15], zip: 0.40, ridge: 0.8 },
     ],
   },
   sf: {
