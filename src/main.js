@@ -29,6 +29,7 @@ import {
   planSections, planPattern, patternStep, hitsObstacle, isNearMiss, starsFor,
 } from './rules.js';
 import { makeCourier, makeSpriteCourier, poseCourier } from './courier.js';
+import { preloadRen, renReady, makeRen } from './ren.js';
 import {
   preloadTokyoAssets,
   tokyoReady,
@@ -165,6 +166,7 @@ function applyQuality() {
   resize();
   sun.setShadowSize(q.shadowSize);
   if (!q.glow) glow.release();
+  refreshCourier();
 }
 sun.setShadowSize(QUALITY[quality.level].shadowSize);
 
@@ -745,13 +747,28 @@ function getOutfitDef(id) {
   return avatarData.outfits.find((o) => o.id === id) || avatarData.outfits[0];
 }
 
+// Low graphics keeps the flat picture of Ren; so does a slow or failed download.
+const wantsModel = (ch) => ch.id === 'ren' && quality.level !== 'low';
+const playerDef = () => getCharDef(store.load().selectedChar);
+function preloadPlayer() {
+  return wantsModel(playerDef()) ? preloadRen() : Promise.resolve();
+}
+// Swaps between the picture and the 3D model when the one on screen is no longer the right one.
+function refreshCourier() {
+  const model = wantsModel(playerDef()) && renReady();
+  if (Boolean(courier.isModel) !== model) rebuildPlayerCourier();
+}
+
 function rebuildPlayerCourier() {
   const p = store.load();
   const ch = getCharDef(p.selectedChar);
   const outfit = getOutfitDef(p.selectedOutfit);
   const useOutfit = outfit.charId === ch.id ? outfit : getOutfitDef(ch.defaultOutfit);
   if (courier) scene.remove(courier.group);
-  if (ch.rig === 'sprite') {
+  if (wantsModel(ch) && renReady()) {
+    courier = makeRen(useOutfit.palette);
+  } else if (ch.rig === 'sprite') {
+    preloadPlayer().then(() => { if (state.mode === 'menu') refreshCourier(); });
     courier = makeSpriteCourier(ch.atlas, useOutfit.tint || '#ffffff');
   } else {
     const colors = { ...ch.palette, ...useOutfit.palette };
@@ -1456,12 +1473,13 @@ function openOrder(level, daily = null) {
 function startLevel(level) {
   hideScreens();
   const timeout = new Promise((done) => { setTimeout(done, 4000); });
-  Promise.race([preloadCity(level.world), timeout]).then(() => beginLevel(level));
+  Promise.race([Promise.all([preloadCity(level.world), preloadPlayer()]), timeout]).then(() => beginLevel(level));
 }
 
 function beginLevel(level) {
   sfx.setDucked(false);
   if (useCityKit(activeWorldId)) lastTodP = -1;
+  refreshCourier();
   resetRun(level);
   $('hud').hidden = false;
   $('countdown').hidden = true;
@@ -1982,6 +2000,7 @@ function updateVisuals(dt) {
     poseCourier(courier, pose, state.anim, dt, state.speed, {
       laneDelta: LANES[state.lane] - state.x,
       vy: state.vy,
+      safeT: state.invulnT,
     });
   }
 

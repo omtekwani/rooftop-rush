@@ -41,7 +41,7 @@
       "name": "Shibuya Flame",
       "unlock": { "type": "free", "cost": 0 },
       "tint": "#ffffff",
-      "palette": { "jacket": "#ff5a36", "pants": "#1c2033", "bag": "#ffd23a", "band": "#3ff0ff", "shoes": "#f4f6fb" }
+      "palette": { "jacket": "#ee8a2c", "pants": "#454446", "bag": "#ffd23a", "band": "#3ff0ff", "shoes": "#f4f6fb" }
     },
     {
       "id": "ren-cyan",

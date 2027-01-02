@@ -195,23 +195,25 @@ def frame(m, half, height):
     m.box((0, height, 0), (half * 2 + 0.24, 0.1, half * 2 + 0.24), 'galvanised')
 
 
-def tank_round(m, seg=20):
+def tank_round(m, seg=20, simple=False):
     frame(m, 0.72, 1.1)
     m.tube((0, 1.15, 0), (0, 3.25, 0), 0.94, 'white_paint', seg)
     m.tube((0, 3.25, 0), (0, 3.55, 0), 0.97, 'galvanised', seg, r2=0.18, caps='b')
     for y in (1.35, 2.25, 3.1):
         m.tube((0, y, 0), (0, y + 0.1, 0), 0.97, 'blue_paint', seg, caps='ab')
-    ladder(m, 0.3, 1.0, 1.15, 3.2)
+    if not simple:
+        ladder(m, 0.3, 1.0, 1.15, 3.2)
     m.tube((-0.5, 0, 0.75), (-0.5, 1.3, 0.75), 0.06, 'rust', 8)
     m.box((0, 1.1, 0.87), (1.7, 0.16, 0.05), 'hazard', scale=1.7)
 
 
-def tank_panel(m):
+def tank_panel(m, simple=False):
     frame(m, 0.84, 0.9)
     m.box((0, 2.2, 0), (1.86, 2.5, 1.86), 'tank_panel', faces={'+z': 'tank_panel', '+x': 'tank_panel', '-x': 'tank_panel'}, bevel=0.04)
     m.box((0, 3.49, 0), (1.94, 0.1, 1.94), 'galvanised')
     m.tube((0.45, 3.5, 0.3), (0.45, 3.6, 0.3), 0.24, 'blue_paint', 12, caps='b')
-    ladder(m, -0.55, 0.97, 0.95, 3.5)
+    if not simple:
+        ladder(m, -0.55, 0.97, 0.95, 3.5)
     m.tube((0.7, 0, 0.9), (0.7, 1.5, 0.98), 0.06, 'rust', 8)
     m.box((0, 0.92, 0.97), (1.94, 0.18, 0.05), 'hazard', scale=1.9)
 
@@ -264,8 +266,12 @@ def crates(m):
         m.box((x, y, z), (0.44, 0.30, 0.40), tile, bevel=0.02, rot=(0, r, 0))
 
 
-def antenna(m):
-    m.tube((0, 0, 0), (0, 3.2, 0), 0.035, 'galvanised', 6)
+def antenna(m, simple=False):
+    m.tube((0, 0, 0), (0, 3.2, 0), 0.035, 'galvanised', 3 if simple else 6)
+    if simple:
+        for y, w in ((3.0, 0.9), (2.75, 0.8), (2.4, 0.6)):
+            m.box((0, y, 0), (w, 0.03, 0.03), 'galvanised', skip='-z +x -x')
+        return
     for y, n, w in ((3.0, 6, 0.9), (2.4, 4, 0.6)):
         m.box((0, y, 0), (0.03, 0.03, 1.3), 'galvanised')
         for k in range(n):
@@ -380,7 +386,7 @@ def building(m, k, near):
     for x in (-0.25, 0.25):
         for z in (-0.25, 0.25):
             m.box((x * w, top + 0.05, z * d), (w / 2, 0.04, d / 2), 'tar', skip='-x +x -y -z +z', scale=4)
-    n = 9
+    n = 7  # storeys with balconies; further down they are out of sight
     bw = w / len(front)
     for c, name in enumerate(front):
         relief(m, name, -w / 2 + bw * (c + 0.5), bw, d / 2, top, True, 1, n)
@@ -394,11 +400,11 @@ def building(m, k, near):
         fn(m, **kw)
         m.place = Matrix()
     put(0.18, -0.12, stair_house, tile=('concrete', 'mosaic')[k % 2])
-    put(-0.27, 0.12, (lambda q: tank_round(q, 12)) if k % 2 else tank_panel)
+    put(-0.27, 0.12, (lambda q: tank_round(q, 10, simple=True)) if k % 2 else (lambda q: tank_panel(q, simple=True)))
     put(0.28, 0.32, ac_unit, top=False)
     if w > 11:
         put(-0.05, 0.34, ac_unit, top=False)
-    put(-0.3, -0.33, antenna)
+    put(-0.3, -0.33, antenna, simple=True)
 
 
 def roof_block(m, length, side, front):

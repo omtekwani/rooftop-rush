@@ -440,27 +440,7 @@ export function makeCourier(colors = {}, opts = {}) {
   const lL = makeLeg(-0.15, -1);
   const lR = makeLeg(0.15, 1);
 
-  // Pre-allocated Nano Banana holographic energy shield aura (AdditiveBlending, zero runtime alloc)
-  if (!shared.shieldAuraTex) {
-    const sl = new THREE.TextureLoader();
-    const st = sl.load('/pickups/shield-aura.webp');
-    st.colorSpace = THREE.SRGBColorSpace;
-    shared.shieldAuraTex = st;
-  }
-  const shield = new THREE.Mesh(
-    shared.shieldGeo,
-    new THREE.MeshBasicMaterial({
-      map: shared.shieldAuraTex,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      opacity: 0.92,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    }),
-  );
-  shield.position.set(0, 1.05, 0.25);
-  shield.visible = false;
+  const shield = makeShield();
   if (!opts.isNpc) group.add(shield);
 
   if (opts.isNpc) inner.traverse((o) => { o.castShadow = o.isMesh; });
@@ -507,6 +487,48 @@ function loadAtlasTexture(url) {
   return tex;
 }
 
+// The glowing aura around a runner who holds a shield.
+export function makeShield() {
+  const shared = getShared();
+  if (!shared.shieldAuraTex) {
+    const sl = new THREE.TextureLoader();
+    const st = sl.load('/pickups/shield-aura.webp');
+    st.colorSpace = THREE.SRGBColorSpace;
+    shared.shieldAuraTex = st;
+  }
+  const shield = new THREE.Mesh(
+    shared.shieldGeo,
+    new THREE.MeshBasicMaterial({
+      map: shared.shieldAuraTex,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    }),
+  );
+  shield.position.set(0, 1.05, 0.25);
+  shield.visible = false;
+  return shield;
+}
+
+export function makePhoneBadge() {
+  const shared = getShared();
+  if (!shared.phoneBadgeTex) shared.phoneBadgeTex = makePhoneLogoTexture();
+  const phoneBadge = new THREE.Mesh(
+    shared.phoneBadgeGeo,
+    new THREE.MeshBasicMaterial({
+      map: shared.phoneBadgeTex,
+      transparent: true,
+      toneMapped: false,
+      depthWrite: true,
+    }),
+  );
+  phoneBadge.visible = false;
+  return phoneBadge;
+}
+
 // 1-draw-call animated 4x3 sprite-atlas runner (for Champ & Dash!).
 // Atlas slots: 0..3 run, 4 zip, 5 jump-up, 6 jump-apex, 7 slide, 8 dodge-L, 9 dodge-R, 10 crash, 11 win.
 export function makeSpriteCourier(atlasUrl, tintHex = '#ffffff') {
@@ -532,40 +554,11 @@ export function makeSpriteCourier(atlasUrl, tintHex = '#ffffff') {
   group.add(card);
 
   // Crisp mobile-phone logo badge mounted over the backpack for San Francisco deliveries
-  if (!shared.phoneBadgeTex) shared.phoneBadgeTex = makePhoneLogoTexture();
-  const phoneBadge = new THREE.Mesh(
-    shared.phoneBadgeGeo,
-    new THREE.MeshBasicMaterial({
-      map: shared.phoneBadgeTex,
-      transparent: true,
-      toneMapped: false,
-      depthWrite: true,
-    }),
-  );
+  const phoneBadge = makePhoneBadge();
   phoneBadge.position.set(0, 1.13, 0.03);
-  phoneBadge.visible = false;
   card.add(phoneBadge);
 
-  if (!shared.shieldAuraTex) {
-    const sl = new THREE.TextureLoader();
-    const st = sl.load('/pickups/shield-aura.webp');
-    st.colorSpace = THREE.SRGBColorSpace;
-    shared.shieldAuraTex = st;
-  }
-  const shield = new THREE.Mesh(
-    shared.shieldGeo,
-    new THREE.MeshBasicMaterial({
-      map: shared.shieldAuraTex,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      opacity: 0.92,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    }),
-  );
-  shield.position.set(0, 1.05, 0.22);
-  shield.visible = false;
+  const shield = makeShield();
   group.add(shield);
 
   return {
@@ -591,6 +584,10 @@ function setAtlasSlot(c, slot) {
 // Blend limbs, knees, elbows, torso twist and fluttering headband ribbons toward a pose
 // (or select the exact sprite-atlas frame + squash/lean when c.isSprite is true!).
 export function poseCourier(c, pose, t, dt, speed = 12, extra = {}) {
+  if (c.isModel) {
+    c.pose(pose, t, dt, speed, extra);
+    return;
+  }
   if (c.isSprite) {
     const laneDelta = extra.laneDelta || 0;
     const vy = extra.vy || 0;

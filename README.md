@@ -12,7 +12,7 @@ Sprint across **4 distinct cities and 20 districts**, dodge themed obstacles, ju
   - **Mumbai (मुंबई):** Golden-hour chawls, Bandra–Worli Sea Link, Mangalore tiled sheds, Sintex water tanks, wooden `thela` carts, laundry clotheslines, palm trees, auto-rickshaws, and tabla/bansuri lo-fi.
   - **Paris (France):** Haussmann cream limestone apartments, slate-blue zinc roofs, wrought-iron balustrades, Eiffel Tower, bistro café tables, chimney stacks, street lamps, striped awnings, and café accordion lo-fi.
   - **San Francisco (SF):** Painted Ladies pastel Victorian rowhouses, Golden Gate Bridge, crisscrossing cable-car wires, redwood water towers, smartphone delivery crates, mobile logo backpack badge, and coastal Rhodes lo-fi.
-- **3 high-resolution couriers + outfits:** **Ren** (Neon Courier), **Champ** (#1 Crown Runner), and **Dash** (Hoodie Skater), each animated from aligned `4×3` WebP sprite atlases with delivery backpacks and 3D backward-fall crash physics.
+- **3 high-resolution couriers + outfits:** **Ren** (Neon Courier), **Champ** (#1 Crown Runner), and **Dash** (Hoodie Skater). Ren is a 3D character with 12 moves on Medium and High graphics; Champ, Dash and Low graphics use aligned `4×3` WebP sprite atlases with delivery backpacks and 3D backward-fall crash physics.
 - **Difficulty modes & Daily Challenge:** Easy (`4.5s` opening shield), Medium (1 stumble grace), and Hard (`1.6×` coins), plus a daily modifier challenge and streak tracking saved in `localStorage`.
 - **Power-ups with live timers:** Magnet, Boost (`Chai Turbo` / `Croissant Boost` / `5G Turbo`), `2× Coins`, and a holographic hexagonal **`4.5s` Energy Shield** with shrinking progress bars.
 - **City-themed customer orders & reviews:** 100% client-side built-in orders and post-run reviews tailored to Tokyo, Mumbai, Paris, and San Francisco — instant load with zero backend or API keys required.
@@ -30,6 +30,7 @@ Sprint across **4 distinct cities and 20 districts**, dodge themed obstacles, ju
 
 - [Three.js](https://threejs.org) (`InstancedMesh`, merged geometries, physically based materials, sun shadows, optional neon glow)
 - **Tokyo Blender kit:** 16 rooftop pieces, 6 buildings made from 8 wall pieces, worn textures and baked contact shading. To rebuild: `pip install bpy numpy pillow`, then `python art/tokyo/textures.py` and `python art/tokyo/build.py`
+- **Ren in 3D:** model, folds and moves are all built by `python art/ren/build.py` (moves are in `art/ren/moves.py`)
 - **10 custom low-poly Blender 5.3 `.glb` props** (Mumbai: Sintex tank, `thela` cart, palm tree, auto-rickshaw; Paris: café table, chimney stack, street lamp; San Francisco: tech crates, redwood water tower, trolley pole)
 - [Vite](https://vite.dev) build pipeline
 - Web Audio API SFX + **4 per-city seamless lo-fi MP3 loops** (`tokyo-lofi.mp3`, `mumbai-lofi.mp3`, `paris-lofi.mp3`, `sf-lofi.mp3`)
@@ -66,8 +67,10 @@ Built by **Om Tekwani** — follow for more free web games and builds:
 src/main.js           Game loop, world generation, physics, input, HUD & UI flow
 src/courier.js        Sprite-atlas & 3D courier renderer, holo-shield & mobile badge
 src/levels.js         4 worlds (20 districts), difficulties & Daily Challenge
+src/ren.js            3D Ren: outfits, moves and ribbons
 src/worlds/           Dedicated Tokyo, Mumbai, Paris & San Francisco 3D builders (.glb props)
 art/tokyo/            Blender source and build scripts for the Tokyo kit
+art/ren/              Blender source and build scripts for Ren
 src/rules.js          Course generation, hits & scoring rules (tested, no graphics)
 src/batcher.js        Draws repeated scenery in shared batches
 src/lighting.js       Sunset sky, sun shadows & sky reflections

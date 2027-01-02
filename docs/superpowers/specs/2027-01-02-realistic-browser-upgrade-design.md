@@ -1,7 +1,7 @@
 # Rooftop Rush: realistic upgrade plan (Three.js + Blender, in the browser)
 
 Status: **approved.** Steps 1.1, 1.2 and 1.3 are done on this branch. The 1.2 build ran smoothly on
-the owner's phone; the 1.3 lighting passed the same check. Step 1.4 (Tokyo kit) is built and waits for its phone check.
+the owner's phone; the 1.3 lighting passed the same check. Step 1.4 (Tokyo kit) passed too and is live. Step 1.5 (Ren in 3D) is built and waits for its phone check.
 
 ## Goal
 
@@ -118,6 +118,10 @@ Checked every 25 m over a District 5 course. At most 63,000 triangles, counting 
 - About 8,000 to 12,000 triangles, with run, jump, slide, zip, lane change, stumble, crash and win animations.
 - Keep the cyan headband, orange jacket and yellow bag.
 - Stylised-realistic, not a photo-real human. The current picture stays as the Low quality fallback.
+
+Built: 12,210 triangles, one draw call, 12 moves, 1.2 MB. Ren's three outfits share the model. The picture is
+used on Low and whenever the model is missing. Champ and Dash are still pictures. With Ren, Tokyo on Medium peaks at
+155 draw calls and 135,608 triangles; its distant buildings lost some hidden detail to make room.
 
 ### Phase 1 is done when
 - [ ] Tokyo's 5 districts meet the targets on your own phone and PC.
