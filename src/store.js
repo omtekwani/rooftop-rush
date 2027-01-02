@@ -18,6 +18,7 @@ const DEFAULTS = {
   streak: { count: 0, lastDay: '' },
   dailyDoneDay: '',
   musicMuted: false,
+  quality: 'auto',
 };
 
 function sanitize(raw) {
@@ -46,6 +47,7 @@ function sanitize(raw) {
   s.streak = { count: Math.max(0, parseInt(s.streak.count, 10) || 0), lastDay: String(s.streak.lastDay || '') };
   s.dailyDoneDay = String(s.dailyDoneDay || '');
   s.musicMuted = Boolean(s.musicMuted);
+  if (!['auto', 'low', 'medium', 'high'].includes(s.quality)) s.quality = 'auto';
   if (!VALID_CHARS.includes(s.selectedChar) || !s.ownedChars.includes(s.selectedChar)) s.selectedChar = 'ren';
   if (!s.ownedOutfits.includes(s.selectedOutfit)) s.selectedOutfit = 'ren-flame';
   return s;

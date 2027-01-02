@@ -39,6 +39,7 @@ Sprint across **4 distinct cities and 20 districts**, dodge themed obstacles, ju
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # production build in dist/
+npm test           # game rule tests
 ```
 
 ## Deploy to Vercel
@@ -65,6 +66,9 @@ src/main.js           Game loop, world generation, physics, input, HUD & UI flow
 src/courier.js        Sprite-atlas & 3D courier renderer, holo-shield & mobile badge
 src/levels.js         4 worlds (20 districts), difficulties & Daily Challenge
 src/worlds/           Dedicated Mumbai, Paris & San Francisco 3D builders (.glb props)
+src/rules.js          Course generation, hits & scoring rules (tested, no graphics)
+src/batcher.js        Draws repeated scenery in shared batches
+src/quality.js        Low / Medium / High graphics, with automatic step-down
 src/textures.js       Procedural facades, roofs, signs, badges & UI textures
 src/customers.js      Client-side city-themed customer orders & post-run reviews
 src/audio.js          Web Audio SFX + per-world lo-fi MP3 loop switcher

@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { WORLDS, DIFFICULTIES, getWorldLevels, getLevelConfig } from '../src/levels.js';
+import {
+  LANES, GRAVITY, JUMP_V, SLIDE_TIME,
+  planSections, planPattern, patternStep, hitsObstacle, isNearMiss, starsFor,
+} from '../src/rules.js';
+
+function seeded(seed) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const configs = Object.keys(WORLDS).flatMap((w) => getWorldLevels(w).flatMap((l) =>
+  Object.keys(DIFFICULTIES).map((d) => getLevelConfig(l, d))));
+const name = (L) => `${L.world} ${L.id} ${L.diff.id}`;
+const AIR_TIME = (2 * JUMP_V) / GRAVITY;
+
+// Largest hitboxes used by any city.
+const BOX = {
+  low: { y0: 0, y1: 1.02, depth: 1.15, halfW: 0.88 },
+  high: { y0: 1.2, y1: 3.1, depth: 0.4, halfW: 1.15 },
+  block: { y0: 0, y1: 3.6, depth: 2.0, halfW: 1.0 },
+};
+const obstacle = (type, lane = 1, d = 50) => ({ ...BOX[type], type, d, x: LANES[lane] });
+const player = (extra = {}) => ({ dist: 50, x: 0, y: 0, slideT: 0, ...extra });
+
+test('all 60 courses are covered', () => assert.equal(configs.length, 60));
+
+test('course sections join up and always end in one finish roof', () => {
+  for (const L of configs) for (let seed = 1; seed <= 40; seed++) {
+    const rng = seeded(seed);
+    let d = 45;
+    let done = false;
+    for (let guard = 0; !done; guard++) {
+      assert.ok(guard < 200, `${name(L)} never finishes`);
+      for (const s of planSections(L, d, rng)) {
+        assert.ok(!done && s.len > 0 && Math.abs(s.d0 - d) < 1e-9, name(L));
+        d = s.d0 + s.len;
+        if (s.finish) { done = true; assert.ok(s.d0 < L.distance && d > L.distance, name(L)); }
+      }
+    }
+  }
+});
+
+test('every gap can be jumped at the slowest running speed', () => {
+  for (const L of configs) assert.ok(L.s0 * AIR_TIME > L.gap * 1.05 + 1, name(L));
+});
+
+test('every obstacle row leaves a way through', () => {
+  for (const L of configs) for (let seed = 1; seed <= 200; seed++) {
+    const { placed } = planPattern(L, seeded(seed));
+    const blocked = placed.filter(([, type]) => type === 'block').length;
+    assert.ok(new Set(placed.map(([lane]) => lane)).size === placed.length && blocked < 3, name(L));
+  }
+});
+
+test('rows are far enough apart to land one jump before the next', () => {
+  for (const L of configs) for (const boost of [false, true]) for (let seed = 1; seed <= 40; seed++) {
+    const speed = L.s1;
+    const actual = boost ? speed * 1.35 : speed;
+    assert.ok(patternStep(L, speed, boost, seeded(seed)) / actual > AIR_TIME, name(L));
+  }
+});
+
+test('a jump clears a low obstacle at every speed, even at 30 fps', () => {
+  const o = obstacle('low');
+  for (const L of configs) for (const v of [L.s0, L.s1]) for (const dt of [1 / 60, 0.033]) {
+    const clears = (lead) => {
+      const p = player({ dist: o.d - lead });
+      let vy = JUMP_V;
+      do {
+        p.dist += v * dt; vy -= GRAVITY * dt; p.y += vy * dt;
+        if (hitsObstacle(o, { ...p, y: Math.max(0, p.y) })) return false;
+      } while (p.y > 0);
+      return p.dist > o.d;
+    };
+    const leads = Array.from({ length: 80 }, (_, i) => 0.8 + i * 0.1).filter(clears);
+    assert.ok(leads.length * 0.1 / v > 0.15, `${name(L)}: jump timing window too small at ${v.toFixed(1)} m/s`);
+  }
+});
+
+test('hits depend on lane, jumping and sliding', () => {
+  assert.ok(hitsObstacle(obstacle('low'), player()));
+  assert.ok(!hitsObstacle(obstacle('low'), player({ y: 1.1 })));
+  assert.ok(hitsObstacle(obstacle('high'), player()));
+  assert.ok(!hitsObstacle(obstacle('high'), player({ slideT: SLIDE_TIME })));
+  assert.ok(hitsObstacle(obstacle('block'), player({ y: 1.5 })));
+  for (const type of Object.keys(BOX)) assert.ok(!hitsObstacle(obstacle(type, 0), player()), type);
+});
+
+test('a near miss needs to be close and already passed', () => {
+  const o = obstacle('block');
+  assert.ok(isNearMiss(o, player({ dist: 51.5, x: 1.4 })));
+  assert.ok(!isNearMiss(o, player({ dist: 49, x: 1.4 })));
+  assert.ok(!isNearMiss(o, player({ dist: 51.5, x: 2.5 })));
+});
+
+test('stars reward time and coins up to the difficulty limit', () => {
+  const L = { time: 50 };
+  const { easy, medium, hard } = DIFFICULTIES;
+  assert.equal(starsFor(L, easy, 0, 0, 100), 2);
+  assert.equal(starsFor(L, easy, 20, 100, 100), 3);
+  assert.equal(starsFor(L, medium, 0, 0, 100), 3);
+  assert.equal(starsFor(L, medium, 20, 100, 100), 4);
+  assert.equal(starsFor(L, hard, 20, 0, 100), 4);
+  assert.equal(starsFor(L, hard, 20, 45, 100), 5);
+});

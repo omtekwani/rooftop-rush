@@ -1,0 +1,74 @@
+// Game rules with no graphics or page code, so they can be tested with `npm test`.
+import { DIFFICULTIES } from './levels.js';
+
+export const LANES = [-2.5, 0, 2.5];
+export const GRAVITY = 34;
+export const JUMP_V = 11.5;
+export const SLIDE_TIME = 0.75;
+
+const between = (rng, a, b) => a + rng() * (b - a);
+const pickFrom = (rng, arr) => arr[Math.floor(rng() * arr.length)];
+
+// Next stretch of the course from `d`: a zip line or gap, then a roof (or the finish roof).
+export function planSections(L, d, rng = Math.random) {
+  const D = L.distance;
+  const finish = (d0) => ({ type: 'roof', d0, len: D - d0 + 60, finish: true });
+  if (D - d < 90) return [finish(d)];
+  const out = [];
+  if (!L.demo && rng() < L.zip && D - d > 140) {
+    out.push({ type: 'zip', d0: d, len: 15 + L.id * 1.5, lane: Math.floor(rng() * 3) });
+  } else {
+    out.push({ type: 'gap', d0: d, len: L.gap * between(rng, 0.85, 1.05) });
+  }
+  const d1 = d + out[0].len;
+  const len = between(rng, L.roof[0], L.roof[1]);
+  out.push(D - d1 - len < 70 ? finish(d1) : { type: 'roof', d0: d1, len, finish: false });
+  return out;
+}
+
+// One row of obstacles, as [lane, type] pairs.
+export function planPattern(L, rng = Math.random) {
+  const diff = L.diff || DIFFICULTIES.medium;
+  const pool = ['single', 'single', 'single', 'pair'];
+  if (L.id === 1) pool.push('rowLow');
+  if (L.id >= 2) pool.push('pair', 'rowLow', 'rowHigh');
+  if (L.id >= diff.mixedFrom && rng() < diff.mixedChance) pool.push('mixed', 'mixed');
+  const kind = pickFrom(rng, pool);
+  const lanes = [0, 1, 2].sort(() => rng() - 0.5);
+  let placed;
+  if (kind === 'single') placed = [[lanes[0], pickFrom(rng, ['low', 'high', 'block'])]];
+  else if (kind === 'pair') placed = [[lanes[0], 'block'], [lanes[1], pickFrom(rng, ['block', 'low', 'high'])]];
+  else if (kind === 'rowLow') placed = [[0, 'low'], [1, 'low'], [2, 'low']];
+  else if (kind === 'rowHigh') placed = [[0, 'high'], [1, 'high'], [2, 'high']];
+  else placed = [[lanes[0], 'block'], [lanes[1], 'low'], [lanes[2], 'high']];
+  return { kind, placed };
+}
+
+// Metres to the next row: never less than the reaction time the difficulty promises.
+export function patternStep(L, speed, boosting, rng = Math.random) {
+  const diff = L.diff || DIFFICULTIES.medium;
+  const estSpd = Math.max(L.s0, speed || L.s0) * (boosting ? 1.35 : 1);
+  const minSec = boosting ? diff.minSpaceBoost : diff.minSpace;
+  return Math.max(between(rng, L.spacing[0], L.spacing[1]), estSpd * minSec);
+}
+
+const playerHeight = (p) => (p.slideT > 0 ? 0.85 : 1.75);
+
+export function hitsObstacle(o, p) {
+  return Math.abs(o.d - p.dist) <= o.depth / 2 + 0.12
+    && Math.abs(o.x - p.x) <= o.halfW + 0.18
+    && p.y + playerHeight(p) > o.y0 && p.y < o.y1;
+}
+
+export function isNearMiss(o, p) {
+  return o.d < p.dist - 0.3 && Math.abs(o.d - p.dist) < 2.2
+    && Math.abs(o.x - p.x) < o.halfW + 0.72
+    && p.y + playerHeight(p) > o.y0 - 0.15 && p.y < o.y1 + 0.45;
+}
+
+export function starsFor(level, diff, timeLeft, coins, coinsTotal) {
+  let stars = Math.min(diff.maxStars, 2 + (diff.id !== 'easy' ? 1 : 0));
+  if (timeLeft >= level.time * 0.1) stars = Math.min(diff.maxStars, stars + 1);
+  if (coinsTotal > 0 && coins / coinsTotal >= 0.45) stars = Math.min(diff.maxStars, stars + 1);
+  return stars;
+}

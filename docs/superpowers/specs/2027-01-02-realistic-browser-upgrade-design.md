@@ -1,7 +1,7 @@
 # Rooftop Rush: realistic upgrade plan (Three.js + Blender, in the browser)
 
-Status: **direction chosen (stay in the browser); this reworked plan is waiting for approval.**
-Step 1.1 is done on this branch. Everything else is still to do.
+Status: **approved.** Steps 1.1 and 1.2 are done on this branch, except the frame rate check on
+real devices. Step 1.3 waits for that check.
 
 ## Goal
 
@@ -33,15 +33,15 @@ console-style bounced light. Most of the realism will come from the Blender art.
 Draw calls are separate jobs for the graphics card. These cover a whole District 5 course on
 Medium, checked every 10 m.
 
-| City | Before: typical / peak | After step 1.1: typical / peak |
+| City | Original: typical / peak | After steps 1.1 and 1.2: typical / peak |
 | --- | ---: | ---: |
-| Tokyo (no Blender props) | 167 / 230 | 167 / 230 |
-| Mumbai | 468 / 609 | 252 / 347 |
-| Paris | 451 / 713 | 266 / 414 |
-| San Francisco | 259 / 343 | 156 / 223 |
+| Tokyo | 167 / 230 | 78 / 107 |
+| Mumbai | 468 / 609 | 70 / 105 |
+| Paris | 451 / 713 | 59 / 92 |
+| San Francisco | 259 / 343 | 58 / 87 |
 
-Obstacles are random, so the before and after courses were not identical; treat these as close
-estimates. Frame rates have **not** been measured: the test machine has no graphics card.
+The original figures come from a different random course, so treat those as close estimates.
+Frame rates have **not** been measured: the test machine has no graphics card.
 
 ### Look
 
@@ -80,12 +80,12 @@ Shadows draw some objects a second time, so the draw call savings have to come f
 Each Blender prop was 6 to 25 draw calls and is now 1. Compared one by one against the originals,
 at most 57 edge pixels changed in a 350,000-pixel picture. Code: `src/worlds/props.js`.
 
-### 1.2 Finish the speed work
-- Draw railings, bulbs, posts and bunting in batches.
-- Reuse roofs, obstacles and pickups instead of creating them mid-run.
-- Load only the chosen city. Today all three prop sets load at the start.
-- Add Low, Medium and High quality, chosen automatically, with a setting to change it.
-- Add tests for jumps, hits, scoring and course generation, so later changes can't break the feel.
+### 1.2 Finish the speed work (done, device check pending)
+- All roofs, railings, bulbs, posts, signs and obstacles draw in shared batches (`src/batcher.js`).
+- Batch slots and power-up models are reused during a run.
+- Only the chosen city's props, materials and signs are loaded.
+- Graphics setting: Auto, Low, Medium or High (`src/quality.js`). Auto steps down if a run drops below 50 fps.
+- `npm test` covers jumps, hits, near misses, stars and course generation (`src/rules.js`).
 
 **Check:** 60 fps on your own phone in all four cities, before any heavier art goes in.
 

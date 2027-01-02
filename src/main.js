@@ -18,6 +18,12 @@ import {
   makeGlowTexture,
   buildingGeometry,
 } from './textures.js';
+import { createBatcher } from './batcher.js';
+import { createQuality, QUALITY, QUALITY_MODES } from './quality.js';
+import {
+  LANES, GRAVITY, JUMP_V, SLIDE_TIME,
+  planSections, planPattern, patternStep, hitsObstacle, isNearMiss, starsFor,
+} from './rules.js';
 import { makeCourier, makeSpriteCourier, poseCourier } from './courier.js';
 import {
   preloadMumbaiAssets,
@@ -39,10 +45,6 @@ import {
 } from './worlds/sf.js';
 
 // ---------------------------------------------------------------- constants
-const LANES = [-2.5, 0, 2.5];
-const GRAVITY = 34;
-const JUMP_V = 11.5;
-const SLIDE_TIME = 0.75;
 const JUMP_BUFFER = 0.12;
 const ROOF_W = 10;
 const CITY_SPAN = 360;
@@ -78,13 +80,6 @@ function mergeParts(specs) {
   return merged;
 }
 
-function freezeStatic(obj) {
-  obj.traverse((o) => {
-    o.updateMatrix();
-    o.matrixAutoUpdate = false;
-  });
-}
-
 function compactInPlace(arr, keepFn) {
   let w = 0;
   for (let i = 0; i < arr.length; i++) {
@@ -97,7 +92,6 @@ function compactInPlace(arr, keepFn) {
 // ---------------------------------------------------------------- renderer
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02;
 
@@ -106,7 +100,10 @@ scene.fog = new THREE.Fog(0xff8f5a, 50, 240);
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 700);
 let baseFov = 65;
 
+const quality = createQuality(store.load().quality, isTouch, () => resize());
+
 function resize() {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[quality.level].pixelRatio));
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -351,30 +348,30 @@ function applyTimeOfDay(p) {
 
 // ---------------------------------------------------------------- materials & shared geometries
 const toonGrad = makeToonGradient();
-const mumbaiMats = createMumbaiMaterials(toonGrad);
-const parisMats = createParisMaterials(toonGrad);
-const sfMats = createSfMaterials(toonGrad);
-preloadMumbaiAssets().then(() => {
-  if (activeWorldId === 'mumbai' && state.mode === 'menu') {
-    resetRun(DEMO);
-  }
-});
-preloadParisAssets().then(() => {
-  if (activeWorldId === 'paris' && state.mode === 'menu') {
-    resetRun(DEMO);
-  }
-});
-preloadSfAssets().then(() => {
-  if (activeWorldId === 'sf' && state.mode === 'menu') {
-    resetRun(DEMO);
-  }
-});
-const roofTexByWorld = {
-  tokyo: makeRoofTexture([63, 57, 84], 'rgba(255, 225, 160, 0.14)'),
-  mumbai: mumbaiMats.terraceTex,
-  paris: parisMats.zincRoofTex,
-  sf: sfMats.roofTex,
+// Each city's textures, materials and props are only made when that city is first chosen.
+const CITY_KITS = {
+  mumbai: { preload: preloadMumbaiAssets, create: createMumbaiMaterials, roofTex: 'terraceTex', dress: dressMumbaiRoof, obstacle: buildMumbaiObstacle },
+  paris: { preload: preloadParisAssets, create: createParisMaterials, roofTex: 'zincRoofTex', dress: dressParisRoof, obstacle: buildParisObstacle },
+  sf: { preload: preloadSfAssets, create: createSfMaterials, roofTex: 'roofTex', dress: dressSfRoof, obstacle: buildSfObstacle },
 };
+const tokyoRoofTex = makeRoofTexture([63, 57, 84], 'rgba(255, 225, 160, 0.14)');
+
+function cityKit(wid) {
+  const kit = CITY_KITS[wid];
+  if (kit && !kit.mats) kit.mats = kit.create(toonGrad);
+  return kit || null;
+}
+function facadesFor(wid) {
+  const kit = cityKit(wid);
+  return kit ? kit.mats.facadeMats : buildingMats;
+}
+function roofTextureFor(wid) {
+  const kit = cityKit(wid);
+  return kit ? kit.mats[kit.roofTex] : tokyoRoofTex;
+}
+function preloadCity(wid) {
+  return CITY_KITS[wid] ? CITY_KITS[wid].preload() : Promise.resolve();
+}
 const acTex = makeAcTexture();
 const texLoader = new THREE.TextureLoader();
 const magnetTex = texLoader.load('/pickups/magnet.webp');
@@ -414,7 +411,7 @@ const shieldGlowMat = new THREE.SpriteMaterial({
 });
 
 const mats = {
-  roof: new THREE.MeshToonMaterial({ color: 0xffffff, map: roofTexByWorld.tokyo, gradientMap: toonGrad }),
+  roof: new THREE.MeshToonMaterial({ color: 0xffffff, map: tokyoRoofTex, gradientMap: toonGrad }),
   roofLine: new THREE.MeshBasicMaterial({ color: 0x2b2740 }),
   edgeCyan: new THREE.MeshBasicMaterial({ color: 0x3ff0ff, toneMapped: false }),
   edgePink: new THREE.MeshBasicMaterial({ color: 0xff3d8b, toneMapped: false }),
@@ -504,7 +501,8 @@ for (const tex of winTextures) {
 
 // Per-world bilingual signage (Tokyo JP+EN & Mumbai Hindi+EN!)
 const worldSignAssets = {};
-for (const wid of Object.keys(WORLDS)) {
+function signsFor(wid) {
+  if (worldSignAssets[wid]) return worldSignAssets[wid];
   const w = WORLDS[wid];
   const sTex = w.signs.map(([nat, en, col]) => makeSignTexture(nat, en, col));
   const sMats = sTex.map((map) => {
@@ -518,25 +516,24 @@ for (const wid of Object.keys(WORLDS)) {
   const fTex = makeBannerTexture(fNat, fEn, fCol, { w: 1024, h: 192, size: 74, slideTip: false });
   const fMat = new THREE.MeshBasicMaterial({ map: fTex, toneMapped: false, side: THREE.DoubleSide });
   worldSignAssets[wid] = { sTex, sMats, bTex, bMats, fTex, fMat };
+  // Redraw once the sign fonts have arrived.
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => redrawSigns(wid));
+  return worldSignAssets[wid];
 }
 
-if (document.fonts && document.fonts.ready) {
-  document.fonts.ready.then(() => {
-    for (const wid of Object.keys(WORLDS)) {
-      const w = WORLDS[wid];
-      const a = worldSignAssets[wid];
-      for (let i = 0; i < a.sTex.length; i++) {
-        const [nat, en, col] = w.signs[i];
-        redrawSignTexture(a.sTex[i], nat, en, col);
-      }
-      for (let i = 0; i < a.bTex.length; i++) {
-        const [nat, en, col] = w.banners[i];
-        redrawBannerTexture(a.bTex[i], nat, en, col, { slideTip: true });
-      }
-      const [fNat, fEn, fCol] = w.finish;
-      redrawBannerTexture(a.fTex, fNat, fEn, fCol, { w: 1024, h: 192, size: 74, slideTip: false });
-    }
-  });
+function redrawSigns(wid) {
+  const w = WORLDS[wid];
+  const a = worldSignAssets[wid];
+  for (let i = 0; i < a.sTex.length; i++) {
+    const [nat, en, col] = w.signs[i];
+    redrawSignTexture(a.sTex[i], nat, en, col);
+  }
+  for (let i = 0; i < a.bTex.length; i++) {
+    const [nat, en, col] = w.banners[i];
+    redrawBannerTexture(a.bTex[i], nat, en, col, { slideTip: true });
+  }
+  const [fNat, fEn, fCol] = w.finish;
+  redrawBannerTexture(a.fTex, fNat, fEn, fCol, { w: 1024, h: 192, size: 74, slideTip: false });
 }
 
 function applyWorldTheme(worldId) {
@@ -545,7 +542,7 @@ function applyWorldTheme(worldId) {
   const w = WORLDS[wid];
   activeSkyKeys = skyKeysByWorld[wid];
   lastTodP = -1;
-  mats.roof.map = roofTexByWorld[wid];
+  mats.roof.map = roofTextureFor(wid);
   mats.roof.needsUpdate = true;
   mats.edgeCyan.color.setHex(w.edgeA);
   mats.edgePink.color.setHex(w.edgeB);
@@ -557,15 +554,11 @@ function applyWorldTheme(worldId) {
   eiffelTower.visible = w.landmark === 'eiffel-tower';
   goldenGate.visible = w.landmark === 'golden-gate';
   // Swap distant instanced city buildings across Tokyo, Mumbai, Paris & San Francisco!
-  for (let k = 0; k < cityInsts.length; k++) {
-    cityInsts[k].material = wid === 'mumbai'
-      ? mumbaiMats.facadeMats[k % mumbaiMats.facadeMats.length]
-      : wid === 'paris'
-        ? parisMats.facadeMats[k % parisMats.facadeMats.length]
-        : wid === 'sf'
-          ? sfMats.facadeMats[k % sfMats.facadeMats.length]
-          : buildingMats[k % buildingMats.length];
-  }
+  const facades = facadesFor(wid);
+  for (let k = 0; k < cityInsts.length; k++) cityInsts[k].material = facades[k % facades.length];
+  preloadCity(wid).then(() => {
+    if (activeWorldId === wid && state.mode === 'menu') resetRun(DEMO);
+  });
   if (courier && courier.phoneBadge) courier.phoneBadge.visible = wid === 'sf';
   sfx.setTrack(w.bgm);
   DEMO.world = wid;
@@ -577,6 +570,7 @@ function applyWorldTheme(worldId) {
 }
 
 // ---------------------------------------------------------------- instanced city & coin pools
+const scenery = createBatcher(scene);
 const dummy = new THREE.Object3D();
 const cityInsts = [];
 const cityDirty = [];
@@ -600,6 +594,12 @@ function placeCityBuilding(b, dPos) {
   const x = b.side * (near ? rand(8.5 + b.w / 2, 22) : rand(26, 95));
   const top = near ? rand(-14, 6) : rand(-6, 42);
   b.d = dPos;
+  if (b.signSlots) { scenery.remove(b.signSlots); b.signSlots = null; }
+  if (b.order >= CITY_COUNT * QUALITY[quality.level].cityShare) {
+    cityInsts[b.groupIdx].setMatrixAt(b.slot, zeroMatrix);
+    cityDirty[b.groupIdx] = true;
+    return;
+  }
   const by = top - b.h / 2;
   const bz = -dPos;
   dummy.position.set(x, by, bz);
@@ -610,7 +610,7 @@ function placeCityBuilding(b, dPos) {
   cityDirty[b.groupIdx] = true;
 
   if (near && Math.random() < 0.6) {
-    const m = pick(worldSignAssets[activeWorldId].sMats);
+    const m = pick(signsFor(activeWorldId).sMats);
     b.sign.material = m;
     const w = 1.9;
     b.sign.scale.set(w, w / m.userData.aspect, 1);
@@ -620,10 +620,7 @@ function placeCityBuilding(b, dPos) {
       bz + rand(-b.dep / 3, b.dep / 3),
     );
     b.sign.rotation.set(0, b.side < 0 ? Math.PI / 4 : -Math.PI / 4, 0);
-    b.sign.updateMatrix();
-    b.sign.visible = true;
-  } else {
-    b.sign.visible = false;
+    b.signSlots = scenery.add(b.sign);
   }
 }
 
@@ -653,11 +650,8 @@ function initCity() {
     const groupIdx = i % cityPresets.length;
     const preset = cityPresets[groupIdx];
     const slot = slotCounters[groupIdx]++;
-    const sign = new THREE.Mesh(geos.sign, worldSignAssets.tokyo.sMats[0]);
-    sign.visible = false;
-    sign.matrixAutoUpdate = false;
-    scene.add(sign);
-    const b = { groupIdx, slot, side, w: preset.w, h: preset.h, dep: preset.dep, d: 0, sign };
+    const sign = new THREE.Mesh(geos.sign); // only positions the sign; the batcher draws it
+    const b = { order: i, groupIdx, slot, side, w: preset.w, h: preset.h, dep: preset.dep, d: 0, sign, signSlots: null };
     placeCityBuilding(b, rand(-40, CITY_SPAN - 40));
     city.push(b);
   }
@@ -740,16 +734,8 @@ function addRoof(d0, len, opts = {}) {
   for (const p of roofPresets) {
     if (Math.abs(p.len - len) < Math.abs(preset.len - len)) preset = p;
   }
-  const isMumbai = activeWorldId === 'mumbai';
-  const isParis = activeWorldId === 'paris';
-  const isSf = activeWorldId === 'sf';
-  const bldMat = isMumbai
-    ? pick(mumbaiMats.facadeMats)
-    : isParis
-      ? pick(parisMats.facadeMats)
-      : isSf
-        ? pick(sfMats.facadeMats)
-        : pick(buildingMats);
+  const kit = cityKit(activeWorldId);
+  const bldMat = pick(facadesFor(activeWorldId));
   const bld = new THREE.Mesh(preset.geo, bldMat);
   bld.scale.z = len / preset.len;
   bld.position.y = -0.4 - ROOF_BLD_H / 2;
@@ -760,12 +746,8 @@ function addRoof(d0, len, opts = {}) {
   slab.position.y = -0.2;
   group.add(slab);
 
-  if (isMumbai) {
-    dressMumbaiRoof(group, len, ROOF_W, mumbaiMats, rand);
-  } else if (isParis) {
-    dressParisRoof(group, len, ROOF_W, parisMats, rand);
-  } else if (isSf) {
-    dressSfRoof(group, len, ROOF_W, sfMats, rand);
+  if (kit) {
+    kit.dress(group, len, ROOF_W, kit.mats, rand);
   } else {
     for (const s of [-1, 1]) {
       const e = new THREE.Mesh(geos.unit, mats.edgeCyan);
@@ -792,9 +774,7 @@ function addRoof(d0, len, opts = {}) {
       ventCount++;
     }
   }
-  freezeStatic(group);
-  scene.add(group);
-  segments.push({ type: 'roof', d0, d1, group });
+  segments.push({ type: 'roof', d0, d1, slots: scenery.add(group) });
   genD = d1;
   const endMargin = Math.max(12, (state.level.s1 || 14) * 0.95);
   if (!opts.empty) populate(d0 + 14, opts.finish ? state.level.distance - 24 : d1 - endMargin);
@@ -827,9 +807,7 @@ function addZip(d0, len, lane) {
   const chevrons = new THREE.Mesh(geos.zipChevrons, mats.cable);
   chevrons.position.set(x, 0, -d0);
   group.add(chevrons);
-  freezeStatic(group);
-  scene.add(group);
-  segments.push({ type: 'zip', d0, d1, lane, x, y0, y1, group });
+  segments.push({ type: 'zip', d0, d1, lane, x, y0, y1, slots: scenery.add(group) });
   genD = d1;
 }
 
@@ -842,14 +820,15 @@ function addFinish(d) {
   const g = new THREE.Group();
   g.position.z = -d;
   g.add(new THREE.Mesh(geos.finishPosts, mats.edgeCyan));
-  const banner = new THREE.Mesh(geos.finishBanner, worldSignAssets[activeWorldId].fMat);
+  const banner = new THREE.Mesh(geos.finishBanner, signsFor(activeWorldId).fMat);
   banner.position.set(0, 5.2, 0);
   g.add(banner);
   const pad = new THREE.Mesh(geos.unit, mats.cable);
   pad.scale.set(ROOF_W - 0.5, 0.04, 0.4);
   pad.position.y = 0.02;
   g.add(pad);
-  freezeStatic(g);
+  const slots = scenery.add(g);
+  g.clear(); // the batcher draws the gate; the group now only carries the customer
   const npcColors = activeWorldId === 'mumbai'
     ? { jacket: '#f59e0b', hair: '#1f1618', skin: '#c98b5b', band: '#ff2e7a' }
     : activeWorldId === 'paris'
@@ -866,40 +845,22 @@ function addFinish(d) {
   npc.group.rotation.y = Math.PI;
   g.add(npc.group);
   scene.add(g);
-  finishObj = { group: g, npc };
+  finishObj = { group: g, npc, slots };
 }
 
 function populate(from, to) {
   if (state.level.demo) return;
   const L = state.level;
-  const diff = L.diff || DIFFICULTIES.medium;
   let d = from + rand(0, 4);
   while (d < to) {
     placePattern(d);
-    const estSpd = Math.max(L.s0, state.speed || L.s0) * (state.boostT > 0 ? 1.35 : 1);
-    const minSec = state.boostT > 0 ? diff.minSpaceBoost : diff.minSpace;
-    const rawStep = rand(L.spacing[0], L.spacing[1]);
-    d += Math.max(rawStep, estSpd * minSec);
+    d += patternStep(L, state.speed, state.boostT > 0);
   }
 }
 
 function placePattern(d) {
   const L = state.level;
-  const diff = L.diff || DIFFICULTIES.medium;
-  const pool = ['single', 'single', 'single', 'pair'];
-  if (L.id === 1) pool.push('rowLow');
-  if (L.id >= 2) pool.push('pair', 'rowLow', 'rowHigh');
-  if (L.id >= diff.mixedFrom && Math.random() < diff.mixedChance) {
-    pool.push('mixed', 'mixed');
-  }
-  const kind = pick(pool);
-  const lanes = [0, 1, 2].sort(() => Math.random() - 0.5);
-  let placed;
-  if (kind === 'single') placed = [[lanes[0], pick(['low', 'high', 'block'])]];
-  else if (kind === 'pair') placed = [[lanes[0], 'block'], [lanes[1], pick(['block', 'low', 'high'])]];
-  else if (kind === 'rowLow') placed = [[0, 'low'], [1, 'low'], [2, 'low']];
-  else if (kind === 'rowHigh') placed = [[0, 'high'], [1, 'high'], [2, 'high']];
-  else placed = [[lanes[0], 'block'], [lanes[1], 'low'], [lanes[2], 'high']];
+  const { kind, placed } = planPattern(L);
   for (const [ln, t] of placed) addObstacle(d, ln, t);
 
   const used = new Set(placed.map((p) => p[0]));
@@ -929,13 +890,9 @@ function placePattern(d) {
 function addObstacle(d, lane, type) {
   const x = LANES[lane];
   const mesh = new THREE.Group();
-  let hit = activeWorldId === 'mumbai'
-    ? buildMumbaiObstacle(type, mesh, mumbaiMats, pick, worldSignAssets.mumbai.bMats)
-    : activeWorldId === 'paris'
-      ? buildParisObstacle(type, mesh, parisMats, pick, worldSignAssets.paris.bMats)
-      : activeWorldId === 'sf'
-        ? buildSfObstacle(type, mesh, sfMats, pick, worldSignAssets.sf.bMats)
-        : null;
+  const kit = cityKit(activeWorldId);
+  const { bMats } = signsFor(activeWorldId);
+  let hit = kit ? kit.obstacle(type, mesh, kit.mats, pick, bMats) : null;
   if (!hit) {
     if (type === 'low') {
       const b = new THREE.Mesh(geos.acBody, acBodyMats);
@@ -947,7 +904,7 @@ function addObstacle(d, lane, type) {
       hit = { y0: 0, y1: 1.0, depth: 1.1, halfW: 0.85 };
     } else if (type === 'high') {
       mesh.add(new THREE.Mesh(geos.signPoles, mats.pole));
-      const bm = pick(worldSignAssets[activeWorldId].bMats);
+      const bm = pick(bMats);
       const board = new THREE.Mesh(geos.board, [mats.pole, mats.pole, mats.pole, mats.pole, bm, mats.pole]);
       board.position.y = 1.85;
       mesh.add(board);
@@ -964,9 +921,7 @@ function addObstacle(d, lane, type) {
     }
   }
   mesh.position.set(x, 0, -d);
-  freezeStatic(mesh);
-  scene.add(mesh);
-  obstacles.push({ d, x, lane, type, mesh, nearAwarded: false, ...hit });
+  obstacles.push({ d, x, lane, type, slots: scenery.add(mesh), nearAwarded: false, ...hit });
 }
 
 function releaseCoinSlot(slot) {
@@ -974,6 +929,51 @@ function releaseCoinSlot(slot) {
   coinInst.setMatrixAt(slot, zeroMatrix);
   coinInst.instanceMatrix.needsUpdate = true;
   coinFreeSlots.push(slot);
+}
+
+function buildPickupMesh(type) {
+  const mesh = new THREE.Group();
+  if (type === 'boost') {
+    mesh.add(new THREE.Mesh(geos.boost, mats.boost));
+    mesh.add(new THREE.Mesh(geos.boostRing, mats.boost));
+    const glow = new THREE.Sprite(boostGlowByWorld[activeWorldId] || boostGlowByWorld.tokyo);
+    glow.scale.set(2.3, 2.3, 1);
+    mesh.add(glow);
+  } else if (type === 'magnet') {
+    // Custom glossy red & lime-green U-magnet sprite!
+    mesh.add(new THREE.Mesh(geos.magnetCard, mats.magnetCard));
+    const glow = new THREE.Sprite(magnetGlowMat);
+    glow.scale.set(2.3, 2.3, 1);
+    mesh.add(glow);
+  } else if (type === 'double') {
+    mesh.add(new THREE.Mesh(geos.doubleGem, mats.double));
+    mesh.add(new THREE.Mesh(geos.boostRing, mats.double));
+    const glow = new THREE.Sprite(doubleGlowMat);
+    glow.scale.set(2.1, 2.1, 1);
+    mesh.add(glow);
+  } else if (type === 'shield') {
+    mesh.add(new THREE.Mesh(geos.shieldOrb, mats.shield));
+    const glow = new THREE.Sprite(shieldGlowMat);
+    glow.scale.set(2.2, 2.2, 1);
+    mesh.add(glow);
+  }
+  return mesh;
+}
+
+// Power-up models are kept after use and handed out again.
+const pickupPool = {};
+function takePickupMesh(type) {
+  const key = type === 'boost' ? `boost:${activeWorldId}` : type;
+  const free = pickupPool[key] || (pickupPool[key] = []);
+  const mesh = free.pop() || buildPickupMesh(type);
+  mesh.userData.free = free;
+  mesh.rotation.set(0, 0, 0);
+  scene.add(mesh);
+  return mesh;
+}
+function returnPickupMesh(mesh) {
+  scene.remove(mesh);
+  mesh.userData.free.push(mesh);
 }
 
 function addPickup(d, lane, y, type) {
@@ -990,33 +990,8 @@ function addPickup(d, lane, y, type) {
     coinInst.instanceMatrix.needsUpdate = true;
     pickups.push({ d, x, y, type, slot, mesh: null, taken: false });
   } else {
-    const mesh = new THREE.Group();
-    if (type === 'boost') {
-      mesh.add(new THREE.Mesh(geos.boost, mats.boost));
-      mesh.add(new THREE.Mesh(geos.boostRing, mats.boost));
-      const glow = new THREE.Sprite(boostGlowByWorld[activeWorldId] || boostGlowByWorld.tokyo);
-      glow.scale.set(2.3, 2.3, 1);
-      mesh.add(glow);
-    } else if (type === 'magnet') {
-      // Custom glossy red & lime-green U-magnet sprite!
-      mesh.add(new THREE.Mesh(geos.magnetCard, mats.magnetCard));
-      const glow = new THREE.Sprite(magnetGlowMat);
-      glow.scale.set(2.3, 2.3, 1);
-      mesh.add(glow);
-    } else if (type === 'double') {
-      mesh.add(new THREE.Mesh(geos.doubleGem, mats.double));
-      mesh.add(new THREE.Mesh(geos.boostRing, mats.double));
-      const glow = new THREE.Sprite(doubleGlowMat);
-      glow.scale.set(2.1, 2.1, 1);
-      mesh.add(glow);
-    } else if (type === 'shield') {
-      mesh.add(new THREE.Mesh(geos.shieldOrb, mats.shield));
-      const glow = new THREE.Sprite(shieldGlowMat);
-      glow.scale.set(2.2, 2.2, 1);
-      mesh.add(glow);
-    }
+    const mesh = takePickupMesh(type);
     mesh.position.set(x, y, -d);
-    scene.add(mesh);
     pickups.push({ d, x, y, type, slot: -1, mesh, taken: false });
   }
 }
@@ -1025,38 +1000,30 @@ function ensureGenerated() {
   const L = state.level;
   let guard = 0;
   while (!finishPlaced && genD < state.dist + 180 && guard++ < 40) {
-    const D = L.distance;
-    if (D - genD < 90) {
-      addRoof(genD, D - genD + 60, { finish: true });
-      finishPlaced = true;
-      break;
+    for (const s of planSections(L, genD)) {
+      if (s.type === 'zip') addZip(s.d0, s.len, s.lane);
+      else if (s.type === 'gap') addGap(s.d0, s.len);
+      else addRoof(s.d0, s.len, { finish: s.finish });
+      if (s.finish) finishPlaced = true;
     }
-    if (!L.demo && Math.random() < L.zip && D - genD > 140) addZip(genD, 15 + L.id * 1.5, randInt(0, 2));
-    else addGap(genD, L.gap * rand(0.85, 1.05));
-    const len = rand(L.roof[0], L.roof[1]);
-    if (D - genD - len < 70) {
-      addRoof(genD, D - genD + 60, { finish: true });
-      finishPlaced = true;
-      break;
-    }
-    addRoof(genD, len);
   }
 }
 
 function disposeSeg(s) {
+  if (s.slots) scenery.remove(s.slots);
   if (s.group) scene.remove(s.group);
 }
 
 function cleanup() {
   const cut = state.dist - 25;
   compactInPlace(segments, (s) => (s.d1 < cut ? (disposeSeg(s), false) : true));
-  compactInPlace(obstacles, (o) => (o.d < cut ? (scene.remove(o.mesh), false) : true));
+  compactInPlace(obstacles, (o) => (o.d < cut ? (scenery.remove(o.slots), false) : true));
   compactInPlace(pickups, (p) => {
     if (p.d >= cut) return true;
     if (p.type === 'coin') {
       if (!p.taken) releaseCoinSlot(p.slot);
-    } else if (p.mesh) {
-      scene.remove(p.mesh);
+    } else if (!p.taken) {
+      returnPickupMesh(p.mesh);
     }
     return false;
   });
@@ -1064,12 +1031,12 @@ function cleanup() {
 
 function clearWorld() {
   segments.forEach(disposeSeg);
-  obstacles.forEach((o) => scene.remove(o.mesh));
+  obstacles.forEach((o) => scenery.remove(o.slots));
   for (const p of pickups) {
     if (p.type === 'coin') {
       if (!p.taken) releaseCoinSlot(p.slot);
-    } else if (p.mesh) {
-      scene.remove(p.mesh);
+    } else if (!p.taken) {
+      returnPickupMesh(p.mesh);
     }
   }
   if (finishObj) { disposeSeg(finishObj); finishObj = null; }
@@ -1406,8 +1373,14 @@ function openOrder(level, daily = null) {
   if (!isTouch) $('btn-start').focus();
 }
 
+// Give a slow connection a moment to finish the city's props before the run is built.
 function startLevel(level) {
   hideScreens();
+  const timeout = new Promise((done) => { setTimeout(done, 4000); });
+  Promise.race([preloadCity(level.world), timeout]).then(() => beginLevel(level));
+}
+
+function beginLevel(level) {
   sfx.setDucked(false);
   resetRun(level);
   $('hud').hidden = false;
@@ -1417,6 +1390,7 @@ function startLevel(level) {
   $('hud-district').textContent = level.district;
   $('hud-levelno').textContent = `District ${level.id} · ${(level.diff || DIFFICULTIES.medium).label}`;
   hudCache = {};
+  renderer.compile(scene, camera);
   state.mode = 'countdown';
   state.cd = 3.0;
   state.lastCd = 4;
@@ -1623,24 +1597,19 @@ function updateRun(dt) {
   }
 
   if (!state.falling) {
-    const ph = state.slideT > 0 ? 0.85 : 1.75;
     for (let i = 0; i < obstacles.length; i++) {
       const o = obstacles[i];
       if (o.d > state.dist + 10) break;
-      const dd = Math.abs(o.d - state.dist);
-      const dx = Math.abs(o.x - state.x);
-      if (dd <= o.depth / 2 + 0.12 && dx <= o.halfW + 0.18 && state.y + ph > o.y0 && state.y < o.y1) {
+      if (hitsObstacle(o, state)) {
         if (state.invulnT <= 0 && handleObstacleHit(o)) return crash();
-      } else if (!o.nearAwarded && o.d < state.dist - 0.3 && dd < 2.2) {
-        if (dx < o.halfW + 0.72 && state.y + ph > o.y0 - 0.15 && state.y < o.y1 + 0.45) {
-          o.nearAwarded = true;
-          const bonus = 5 * state.combo;
-          state.coins += bonus;
-          state.nearMisses++;
-          bumpCombo();
-          sfx.nearMiss();
-          showPop(`+${bonus} NEAR MISS`);
-        }
+      } else if (!o.nearAwarded && isNearMiss(o, state)) {
+        o.nearAwarded = true;
+        const bonus = 5 * state.combo;
+        state.coins += bonus;
+        state.nearMisses++;
+        bumpCombo();
+        sfx.nearMiss();
+        showPop(`+${bonus} NEAR MISS`);
       }
     }
   }
@@ -1662,7 +1631,7 @@ function updateRun(dt) {
       if (state.comboT <= 1.8) bumpCombo(); else state.comboT = 3.8;
       sfx.coin();
     } else {
-      scene.remove(p.mesh);
+      returnPickupMesh(p.mesh);
       if (p.type === 'boost') { state.boostT = 3; sfx.boost(); showPop(activeWorldId === 'mumbai' ? 'CHAI TURBO!' : activeWorldId === 'paris' ? 'CROISSANT BOOST!' : activeWorldId === 'sf' ? '5G TURBO!' : 'BOOST!'); }
       else if (p.type === 'magnet') { state.magnetT = 7; sfx.magnet(); showPop('MAGNET!'); }
       else if (p.type === 'double') { state.doubleT = 8; sfx.doubleCoins(); showPop('2× COINS!'); }
@@ -1831,9 +1800,7 @@ function showResult() {
   let bonusText = '';
 
   if (o === 'delivered') {
-    stars = Math.min(diff.maxStars, 2 + (diff.id !== 'easy' ? 1 : 0));
-    if (timeLeft >= L.time * 0.1) stars = Math.min(diff.maxStars, stars + 1);
-    if (state.coinsTotal > 0 && state.coins / state.coinsTotal >= 0.45) stars = Math.min(diff.maxStars, stars + 1);
+    stars = starsFor(L, diff, timeLeft, state.coins, state.coinsTotal);
 
     const today = todayKey();
     const yest = yesterdayKey();
@@ -2049,7 +2016,9 @@ function updateVisuals(dt) {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.033, (now - last) / 1000);
+  const elapsed = (now - last) / 1000;
+  const dt = Math.min(0.033, elapsed);
+  if (state.mode === 'run') quality.sample(elapsed);
   last = now;
   if (state.mode !== 'paused') {
     state.anim += dt;
@@ -2121,6 +2090,22 @@ $('btn-music-toggle').addEventListener('click', () => {
   store.update((s) => { s.musicMuted = !s.musicMuted; });
   syncMusicToggle();
 });
+
+const QUALITY_LABELS = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High' };
+function syncQualityButtons() {
+  document.querySelectorAll('.btn-quality').forEach((btn) => {
+    btn.textContent = `Graphics: ${QUALITY_LABELS[quality.mode]}`;
+  });
+}
+document.querySelectorAll('.btn-quality').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const next = QUALITY_MODES[(QUALITY_MODES.indexOf(quality.mode) + 1) % QUALITY_MODES.length];
+    store.update((s) => { s.quality = next; });
+    quality.setMode(next);
+    syncQualityButtons();
+  });
+});
+syncQualityButtons();
 
 function syncMute() {
   $('mute-waves').style.display = sfx.muted ? 'none' : '';
