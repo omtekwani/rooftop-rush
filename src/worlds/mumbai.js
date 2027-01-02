@@ -3,14 +3,13 @@
 // parapet walls, Mangalore tiled sheds, hanging laundry clotheslines, satellite dishes,
 // marigold festival bunting, palm trees & yellow-black auto-rickshaws below!
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadProp } from './props.js';
 import {
   makeMumbaiFacadeTexture,
   makeMumbaiTerraceTexture,
   makeTileRoofTexture,
 } from '../textures.js';
 
-const loader = new GLTFLoader();
 const glbCache = {
   sintex: null,
   thela: null,
@@ -21,24 +20,9 @@ let loadPromise = null;
 
 export function preloadMumbaiAssets() {
   if (loadPromise) return loadPromise;
-  const loadOne = (key, url) =>
-    new Promise((resolve) => {
-      loader.load(
-        url,
-        (gltf) => {
-          gltf.scene.traverse((obj) => {
-            if (obj.isMesh) {
-              obj.castShadow = false;
-              obj.receiveShadow = false;
-            }
-          });
-          glbCache[key] = gltf.scene;
-          resolve(gltf.scene);
-        },
-        undefined,
-        () => resolve(null),
-      );
-    });
+  const loadOne = async (key, url) => {
+    glbCache[key] = await loadProp(url);
+  };
 
   loadPromise = Promise.all([
     loadOne('sintex', '/worlds/mumbai/sintex_tank.glb'),

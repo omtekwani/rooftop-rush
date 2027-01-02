@@ -3,13 +3,12 @@
 // builds white-trimmed Victorian parapets with International Orange rails, projecting bay-window
 // cornices, flanking Muni trolley poles & crisscrossing overhead cable-car wires!
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadProp } from './props.js';
 import {
   makeSfVictorianFacadeTexture,
   makeSfRoofTexture,
 } from '../textures.js';
 
-const loader = new GLTFLoader();
 const texLoader = new THREE.TextureLoader();
 const glbCache = {
   crates: null,
@@ -20,24 +19,9 @@ let loadPromise = null;
 
 export function preloadSfAssets() {
   if (loadPromise) return loadPromise;
-  const loadOne = (key, url) =>
-    new Promise((resolve) => {
-      loader.load(
-        url,
-        (gltf) => {
-          gltf.scene.traverse((obj) => {
-            if (obj.isMesh) {
-              obj.castShadow = false;
-              obj.receiveShadow = false;
-            }
-          });
-          glbCache[key] = gltf.scene;
-          resolve(gltf.scene);
-        },
-        undefined,
-        () => resolve(null),
-      );
-    });
+  const loadOne = async (key, url) => {
+    glbCache[key] = await loadProp(url);
+  };
 
   loadPromise = Promise.all([
     loadOne('crates', '/worlds/sf/tech_crates.glb'),

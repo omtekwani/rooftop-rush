@@ -3,14 +3,13 @@
 // sloped slate-blue zinc Mansard overhangs with limestone dormers, flanking street lamps,
 // striped bistro café awnings & warm fairy-light strings!
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadProp } from './props.js';
 import {
   makeParisFacadeTexture,
   makeParisZincRoofTexture,
   makeCafeAwningTexture,
 } from '../textures.js';
 
-const loader = new GLTFLoader();
 const glbCache = {
   cafeTable: null,
   chimney: null,
@@ -20,24 +19,9 @@ let loadPromise = null;
 
 export function preloadParisAssets() {
   if (loadPromise) return loadPromise;
-  const loadOne = (key, url) =>
-    new Promise((resolve) => {
-      loader.load(
-        url,
-        (gltf) => {
-          gltf.scene.traverse((obj) => {
-            if (obj.isMesh) {
-              obj.castShadow = false;
-              obj.receiveShadow = false;
-            }
-          });
-          glbCache[key] = gltf.scene;
-          resolve(gltf.scene);
-        },
-        undefined,
-        () => resolve(null),
-      );
-    });
+  const loadOne = async (key, url) => {
+    glbCache[key] = await loadProp(url);
+  };
 
   loadPromise = Promise.all([
     loadOne('cafeTable', '/worlds/paris/cafe_table.glb'),
