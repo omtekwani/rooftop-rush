@@ -4,6 +4,7 @@
 // cornices, flanking Muni trolley poles & crisscrossing overhead cable-car wires!
 import * as THREE from 'three';
 import { loadProp } from './props.js';
+import { surface, facade } from '../surfaces.js';
 import {
   makeSfVictorianFacadeTexture,
   makeSfRoofTexture,
@@ -31,22 +32,22 @@ export function preloadSfAssets() {
   return loadPromise;
 }
 
-export function createSfMaterials(toonGrad) {
+export function createSfMaterials() {
   const facadeMats = [
-    new THREE.MeshToonMaterial({ color: 0xffffff, map: makeSfVictorianFacadeTexture('#b8685a', '#f7f1e6', '#d8b79a'), gradientMap: toonGrad }), // dusty terracotta coral
-    new THREE.MeshToonMaterial({ color: 0xffffff, map: makeSfVictorianFacadeTexture('#8ca692', '#f5efe6', '#d9c3a3'), gradientMap: toonGrad }), // Painted Ladies sage green
-    new THREE.MeshToonMaterial({ color: 0xffffff, map: makeSfVictorianFacadeTexture('#d19c5a', '#f5efe6', '#b86852'), gradientMap: toonGrad }), // mustard gold
-    new THREE.MeshToonMaterial({ color: 0xffffff, map: makeSfVictorianFacadeTexture('#527c8c', '#f5efe6', '#cfb391'), gradientMap: toonGrad }), // coastal teal-blue
+    facade(makeSfVictorianFacadeTexture('#b8685a', '#f7f1e6', '#d8b79a')), // dusty terracotta coral
+    facade(makeSfVictorianFacadeTexture('#8ca692', '#f5efe6', '#d9c3a3')), // Painted Ladies sage green
+    facade(makeSfVictorianFacadeTexture('#d19c5a', '#f5efe6', '#b86852')), // mustard gold
+    facade(makeSfVictorianFacadeTexture('#527c8c', '#f5efe6', '#cfb391')), // coastal teal-blue
   ];
 
   return {
     facadeMats,
     roofTex: makeSfRoofTexture(),
-    whiteTrim: new THREE.MeshToonMaterial({ color: 0xf2ece1, gradientMap: toonGrad }),
-    intlOrange: new THREE.MeshToonMaterial({ color: 0xe04f26, gradientMap: toonGrad }),
-    bayBody: new THREE.MeshToonMaterial({ color: 0x73948c, gradientMap: toonGrad }),
+    whiteTrim: surface(0xf2ece1),
+    intlOrange: surface(0xe04f26, { roughness: 0.5 }),
+    bayBody: surface(0x73948c),
     bayWin: new THREE.MeshBasicMaterial({ color: 0xffd699, toneMapped: false }),
-    muniGreen: new THREE.MeshToonMaterial({ color: 0x1c4235, gradientMap: toonGrad }),
+    muniGreen: surface(0x1c4235, { roughness: 0.5, metalness: 0.5 }),
     wire: new THREE.MeshBasicMaterial({ color: 0x1f252e }),
     techGlow: new THREE.MeshBasicMaterial({ color: 0x38e8ff, toneMapped: false }),
   };

@@ -7,7 +7,6 @@ import { getOrder, getReview } from './customers.js';
 import { sfx } from './audio.js';
 import avatarData from './data/avatars.json';
 import {
-  makeToonGradient,
   makeWindowTexture,
   makeSignTexture,
   redrawSignTexture,
@@ -16,8 +15,13 @@ import {
   makeRoofTexture,
   makeAcTexture,
   makeGlowTexture,
+  makeWetnessTexture,
+  makeSpillTexture,
   buildingGeometry,
 } from './textures.js';
+import { createSky, createSun, createReflections, sunDirection } from './lighting.js';
+import { createGlow } from './glow.js';
+import { surface, setBump } from './surfaces.js';
 import { createBatcher } from './batcher.js';
 import { createQuality, QUALITY, QUALITY_MODES } from './quality.js';
 import {
@@ -94,13 +98,16 @@ const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const glow = createGlow(renderer);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xff8f5a, 50, 240);
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 700);
 let baseFov = 65;
 
-const quality = createQuality(store.load().quality, isTouch, () => resize());
+const quality = createQuality(store.load().quality, isTouch, () => applyQuality());
 
 function resize() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[quality.level].pixelRatio));
@@ -115,33 +122,9 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---------------------------------------------------------------- sky, landmarks & light
-const skyU = {
-  top: { value: new THREE.Color() },
-  mid: { value: new THREE.Color() },
-  bottom: { value: new THREE.Color() },
-  stars: { value: 0 },
-};
-const sky = new THREE.Mesh(
-  new THREE.SphereGeometry(500, 32, 16),
-  new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
-    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `
-      uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform float stars; varying vec3 vDir;
-      float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      void main(){
-        float h = vDir.y;
-        vec3 c = h > 0.0 ? mix(mid, top, smoothstep(0.0, 0.55, h)) : mix(mid, bottom, smoothstep(0.0, -0.25, h));
-        float s = step(0.9972, hash(floor(vDir * 240.0))) * smoothstep(0.06, 0.4, h) * stars;
-        c += vec3(s);
-        gl_FragColor = vec4(c, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  }),
-);
-sky.renderOrder = -2;
+const { mesh: sky, uniforms: skyU } = createSky();
 scene.add(sky);
+const reflectionsFor = createReflections(renderer, sky);
 
 const sunGlowMat = new THREE.SpriteMaterial({
   map: makeGlowTexture('rgba(255,216,144,0.85)', 'rgba(255,100,60,0)'),
@@ -161,8 +144,20 @@ scene.add(sunDisc);
 
 const hemi = new THREE.HemisphereLight(0xffc6a0, 0x2a1840, 1.3);
 scene.add(hemi);
-const sunLight = new THREE.DirectionalLight(0xffa070, 2.2);
-scene.add(sunLight, sunLight.target);
+const sun = createSun(scene);
+const sunLight = sun.light;
+// Dim sky light from behind the camera, so surfaces facing the player keep their shape.
+const fillLight = new THREE.DirectionalLight(0xb8c4ff, 0.5);
+fillLight.position.set(0.5, 0.8, 1);
+scene.add(fillLight);
+
+function applyQuality() {
+  const q = QUALITY[quality.level];
+  resize();
+  sun.setShadowSize(q.shadowSize);
+  if (!q.glow) glow.release();
+}
+sun.setShadowSize(QUALITY[quality.level].shadowSize);
 
 // Tokyo Landmark: Tokyo Tower silhouette
 const tokyoTower = new THREE.Group();
@@ -328,6 +323,7 @@ function lerpKey(p, field, out) {
 }
 
 const buildingMats = [];
+const runnerLight = new THREE.Color(0xffffff);
 let lastTodP = -1;
 function applyTimeOfDay(p) {
   if (Math.abs(p - lastTodP) <= 0.002) return;
@@ -336,18 +332,28 @@ function applyTimeOfDay(p) {
   lerpKey(p, 'm', skyU.mid.value);
   lerpKey(p, 'b', skyU.bottom.value);
   skyU.stars.value = clamp((p - 0.55) / 0.35, 0, 1);
-  scene.fog.color.copy(skyU.mid.value).multiplyScalar(0.85);
-  hemi.intensity = 1.35 - p * 0.75;
-  hemi.color.copy(tmpA.set(0xffc6a0).lerp(tmpB.set(0x8a7cff), p));
-  sunLight.intensity = 2.3 * (1 - p) + 0.25;
-  sunLight.color.copy(tmpA.set(0xffa070).lerp(tmpB.set(0x6a6cff), p));
-  for (const m of buildingMats) m.emissiveIntensity = 0.45 + p * 1.25;
+  skyU.dusk.value = p;
+  sunDirection(p, skyU.sunDir.value);
+  skyU.sunColor.value.copy(tmpA.set(0xffc58a).lerp(tmpB.set(0xff5a3c), p));
+  scene.fog.color.copy(skyU.mid.value).multiplyScalar(0.9);
+  // Shade is lit by the sky: its colour overhead, and the warm horizon bouncing up from below.
+  hemi.color.copy(skyU.top.value).lerp(tmpA.set(0xffffff), 0.45);
+  hemi.groundColor.copy(skyU.mid.value).multiplyScalar(0.5);
+  hemi.intensity = 1.5 - p * 0.15;
+  scene.environmentIntensity = 0.75 - p * 0.45;
+  sunLight.intensity = 4.6 * (1 - p) ** 1.3 + 0.35;
+  sunLight.color.copy(tmpA.set(0xffb27a).lerp(tmpB.set(p > 0.8 ? 0x8088ff : 0xff6a4a), p));
+  fillLight.intensity = 0.55 + p * 0.25;
+  const windowLight = 0.35 + p * 1.5;
+  for (const m of facadesFor(activeWorldId)) m.emissiveIntensity = windowLight;
+  spillMat.opacity = 0.15 + p * 0.5;
+  runnerLight.set(0xffffff).lerp(tmpB.set(0x9a92c8), p * 0.6);
+  if (courier) tintCourier();
   sunDisc.material.color.copy(tmpA.set(0xffd890).lerp(tmpB.set(0xff4a3a), p));
   sunGlowMat.opacity = Math.max(0.15, 0.9 - p * 0.65);
 }
 
 // ---------------------------------------------------------------- materials & shared geometries
-const toonGrad = makeToonGradient();
 // Each city's textures, materials and props are only made when that city is first chosen.
 const CITY_KITS = {
   mumbai: { preload: preloadMumbaiAssets, create: createMumbaiMaterials, roofTex: 'terraceTex', dress: dressMumbaiRoof, obstacle: buildMumbaiObstacle },
@@ -358,7 +364,7 @@ const tokyoRoofTex = makeRoofTexture([63, 57, 84], 'rgba(255, 225, 160, 0.14)');
 
 function cityKit(wid) {
   const kit = CITY_KITS[wid];
-  if (kit && !kit.mats) kit.mats = kit.create(toonGrad);
+  if (kit && !kit.mats) kit.mats = kit.create();
   return kit || null;
 }
 function facadesFor(wid) {
@@ -411,17 +417,17 @@ const shieldGlowMat = new THREE.SpriteMaterial({
 });
 
 const mats = {
-  roof: new THREE.MeshToonMaterial({ color: 0xffffff, map: tokyoRoofTex, gradientMap: toonGrad }),
+  roof: surface(0xffffff, { map: tokyoRoofTex }),
   roofLine: new THREE.MeshBasicMaterial({ color: 0x2b2740 }),
   edgeCyan: new THREE.MeshBasicMaterial({ color: 0x3ff0ff, toneMapped: false }),
   edgePink: new THREE.MeshBasicMaterial({ color: 0xff3d8b, toneMapped: false }),
-  ac: new THREE.MeshToonMaterial({ color: 0xa9b2c6, gradientMap: toonGrad }),
-  acFront: new THREE.MeshToonMaterial({ color: 0xffffff, map: acTex, gradientMap: toonGrad }),
+  ac: surface(0xa9b2c6, { roughness: 0.5, metalness: 0.35 }),
+  acFront: surface(0xffffff, { map: acTex, roughness: 0.5, metalness: 0.2 }),
   hazard: new THREE.MeshBasicMaterial({ color: 0xffb02e, toneMapped: false }),
-  pole: new THREE.MeshToonMaterial({ color: 0x2a2838, gradientMap: toonGrad }),
-  tank: new THREE.MeshToonMaterial({ color: 0xdfe6f0, gradientMap: toonGrad }),
-  tankBand: new THREE.MeshToonMaterial({ color: 0x3a7bd5, gradientMap: toonGrad }),
-  coin: new THREE.MeshStandardMaterial({ color: 0xffc93a, emissive: 0xff9a00, emissiveIntensity: 0.8, metalness: 0.5, roughness: 0.35 }),
+  pole: surface(0x2a2838, { roughness: 0.55, metalness: 0.5 }),
+  tank: surface(0xdfe6f0, { roughness: 0.42, metalness: 0.3 }),
+  tankBand: surface(0x3a7bd5, { roughness: 0.5 }),
+  coin: new THREE.MeshStandardMaterial({ color: 0xffc93a, emissive: 0xff9a00, emissiveIntensity: 0.3, metalness: 0.7, roughness: 0.3 }),
   boost: new THREE.MeshBasicMaterial({ color: 0x39f3ff, toneMapped: false }),
   magnetCard: new THREE.MeshBasicMaterial({
     map: magnetTex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, toneMapped: false,
@@ -432,8 +438,12 @@ const mats = {
   }),
   cable: new THREE.MeshBasicMaterial({ color: 0xffe14d, toneMapped: false }),
   shadow: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }),
-  vent: new THREE.MeshToonMaterial({ color: 0x6d6880, gradientMap: toonGrad }),
+  vent: surface(0x6d6880, { roughness: 0.55, metalness: 0.4 }),
 };
+// Neon light falling on the concrete beside Tokyo's glowing edges.
+const spillMat = new THREE.MeshBasicMaterial({
+  color: 0x3ff0ff, map: makeSpillTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+});
 const acBodyMats = [mats.ac, mats.ac, mats.ac, mats.ac, mats.acFront, mats.ac];
 
 const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -442,6 +452,7 @@ const chevGeo = new THREE.BoxGeometry(0.18, 0.03, 1.3);
 
 const geos = {
   unit: unitBoxGeo,
+  spill: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
   acBody: new THREE.BoxGeometry(1.7, 1.0, 1.1),
   hazardStrip: new THREE.BoxGeometry(1.72, 0.08, 1.12),
   board: new THREE.BoxGeometry(2.3, 1.15, 0.14),
@@ -495,7 +506,7 @@ const winTextures = [
 ];
 for (const tex of winTextures) {
   for (const color of [0x1c1a33, 0x16233a]) {
-    buildingMats.push(new THREE.MeshToonMaterial({ color, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.6, gradientMap: toonGrad }));
+    buildingMats.push(surface(color, { roughness: 0.5, metalness: 0.2, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.6 }));
   }
 }
 
@@ -536,6 +547,19 @@ function redrawSigns(wid) {
   redrawBannerTexture(a.fTex, fNat, fEn, fCol, { w: 1024, h: 192, size: 74, slideTip: false });
 }
 
+const wetnessMap = makeWetnessTexture();
+// Tokyo and San Francisco roofs have damp patches; Mumbai is dry and Paris is dull metal.
+const ROOF_FINISH = {
+  tokyo: { roughness: 0.8, metalness: 0.05, bump: 2, damp: true },
+  mumbai: { roughness: 0.9, metalness: 0, bump: 2 },
+  paris: { roughness: 0.55, metalness: 0.35, bump: 2.5 },
+  sf: { roughness: 0.95, metalness: 0, bump: 2, damp: true },
+};
+
+function tintCourier() {
+  if (courier.isSprite) courier.card.material.color.copy(courier.tint).multiply(runnerLight);
+}
+
 function applyWorldTheme(worldId) {
   const wid = WORLDS[worldId] ? worldId : 'tokyo';
   activeWorldId = wid;
@@ -543,8 +567,17 @@ function applyWorldTheme(worldId) {
   activeSkyKeys = skyKeysByWorld[wid];
   lastTodP = -1;
   mats.roof.map = roofTextureFor(wid);
+  const finish = ROOF_FINISH[wid];
+  mats.roof.roughness = finish.roughness;
+  mats.roof.metalness = finish.metalness;
+  mats.roof.roughnessMap = finish.damp ? wetnessMap : null;
+  setBump(mats.roof, mats.roof.map, finish.bump);
   mats.roof.needsUpdate = true;
+  applyTimeOfDay(0.35); // reflections use this city's sky at mid-sunset
+  lastTodP = -1;
+  scene.environment = reflectionsFor(wid);
   mats.edgeCyan.color.setHex(w.edgeA);
+  spillMat.color.setHex(w.edgeA);
   mats.edgePink.color.setHex(w.edgeB);
   mats.tank.color.setHex(w.tankColor);
   mats.tankBand.color.setHex(w.tankBandColor);
@@ -578,6 +611,7 @@ const city = [];
 
 const coinInst = new THREE.InstancedMesh(geos.coin, mats.coin, COIN_POOL);
 coinInst.frustumCulled = false;
+coinInst.castShadow = true;
 coinInst.matrixAutoUpdate = false;
 const coinFreeSlots = [];
 const zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -700,6 +734,7 @@ function rebuildPlayerCourier() {
   }
   if (courier.phoneBadge) courier.phoneBadge.visible = activeWorldId === 'sf';
   scene.add(courier.group);
+  tintCourier();
   renderer.compile(scene, camera);
 }
 
@@ -737,11 +772,13 @@ function addRoof(d0, len, opts = {}) {
   const kit = cityKit(activeWorldId);
   const bldMat = pick(facadesFor(activeWorldId));
   const bld = new THREE.Mesh(preset.geo, bldMat);
+  bld.userData.noShadow = true;
   bld.scale.z = len / preset.len;
   bld.position.y = -0.4 - ROOF_BLD_H / 2;
   group.add(bld);
 
   const slab = new THREE.Mesh(geos.unit, mats.roof);
+  slab.userData.noShadow = true;
   slab.scale.set(ROOF_W + 0.3, 0.4, len);
   slab.position.y = -0.2;
   group.add(slab);
@@ -754,6 +791,11 @@ function addRoof(d0, len, opts = {}) {
       e.scale.set(0.12, 0.12, len);
       e.position.set(s * (ROOF_W / 2 + 0.1), 0.02, 0);
       group.add(e);
+      const spill = new THREE.Mesh(geos.spill, spillMat);
+      spill.scale.set(2.4, 1, len);
+      if (s < 0) spill.rotation.y = Math.PI;
+      spill.position.set(s * (ROOF_W / 2 - 1.1), 0.015, 0);
+      group.add(spill);
       const f = new THREE.Mesh(geos.unit, mats.edgePink);
       f.scale.set(ROOF_W + 0.3, 0.1, 0.25);
       f.position.set(0, 0.03, s * len / 2);
@@ -774,7 +816,7 @@ function addRoof(d0, len, opts = {}) {
       ventCount++;
     }
   }
-  segments.push({ type: 'roof', d0, d1, slots: scenery.add(group) });
+  segments.push({ type: 'roof', d0, d1, slots: scenery.add(group, true) });
   genD = d1;
   const endMargin = Math.max(12, (state.level.s1 || 14) * 0.95);
   if (!opts.empty) populate(d0 + 14, opts.finish ? state.level.distance - 24 : d1 - endMargin);
@@ -807,7 +849,7 @@ function addZip(d0, len, lane) {
   const chevrons = new THREE.Mesh(geos.zipChevrons, mats.cable);
   chevrons.position.set(x, 0, -d0);
   group.add(chevrons);
-  segments.push({ type: 'zip', d0, d1, lane, x, y0, y1, slots: scenery.add(group) });
+  segments.push({ type: 'zip', d0, d1, lane, x, y0, y1, slots: scenery.add(group, true) });
   genD = d1;
 }
 
@@ -827,7 +869,7 @@ function addFinish(d) {
   pad.scale.set(ROOF_W - 0.5, 0.04, 0.4);
   pad.position.y = 0.02;
   g.add(pad);
-  const slots = scenery.add(g);
+  const slots = scenery.add(g, true);
   g.clear(); // the batcher draws the gate; the group now only carries the customer
   const npcColors = activeWorldId === 'mumbai'
     ? { jacket: '#f59e0b', hair: '#1f1618', skin: '#c98b5b', band: '#ff2e7a' }
@@ -921,7 +963,7 @@ function addObstacle(d, lane, type) {
     }
   }
   mesh.position.set(x, 0, -d);
-  obstacles.push({ d, x, lane, type, slots: scenery.add(mesh), nearAwarded: false, ...hit });
+  obstacles.push({ d, x, lane, type, slots: scenery.add(mesh, true), nearAwarded: false, ...hit });
 }
 
 function releaseCoinSlot(slot) {
@@ -1910,6 +1952,7 @@ function updateVisuals(dt) {
   shadow.position.set(state.x, 0.03, z);
   const s = clamp(1 - state.y * 0.2, 0.4, 1);
   shadow.scale.set(s, s, s);
+  mats.shadow.opacity = sunLight.castShadow ? 0.22 : 0.35;
 
   if (finishObj) poseCourier(finishObj.npc, state.outcome === 'delivered' ? 'win' : 'wave', state.anim + 1, dt, 0);
 
@@ -1975,12 +2018,12 @@ function updateVisuals(dt) {
   camera.lookAt(camTarget);
 
   sky.position.copy(camera.position);
+  skyU.drift.value = state.anim * 0.0006;
   const elev = 0.1 - 0.2 * p;
   sunDisc.position.set(camera.position.x - 150, camera.position.y + elev * 420, camera.position.z - 400);
   sunDisc.lookAt(camera.position);
   sunGlow.position.set(sunDisc.position.x, sunDisc.position.y, sunDisc.position.z - 2);
-  sunLight.position.set(camera.position.x - 40, 30 + elev * 200, camera.position.z - 60);
-  sunLight.target.position.set(camera.position.x, 0, camera.position.z - 10);
+  sun.follow(z, p);
 
   const blinkOn = Math.sin(state.anim * 4) > 0;
   if (tokyoTower.visible) {
@@ -2036,6 +2079,7 @@ function frame(now) {
   }
   updateVisuals(dt);
   renderer.render(scene, camera);
+  if (QUALITY[quality.level].glow) glow.render(0.5 + state.timeOfDay * 0.5);
 }
 
 // ---------------------------------------------------------------- wiring

@@ -4,6 +4,7 @@
 // striped bistro café awnings & warm fairy-light strings!
 import * as THREE from 'three';
 import { loadProp } from './props.js';
+import { surface, facade } from '../surfaces.js';
 import {
   makeParisFacadeTexture,
   makeParisZincRoofTexture,
@@ -31,23 +32,23 @@ export function preloadParisAssets() {
   return loadPromise;
 }
 
-export function createParisMaterials(toonGrad) {
+export function createParisMaterials() {
   const facadeMats = [
-    new THREE.MeshToonMaterial({ color: 0xffffff, map: makeParisFacadeTexture('#dfd3be', '#33485c', '#9e2629'), gradientMap: toonGrad }),
-    new THREE.MeshToonMaterial({ color: 0xffffff, map: makeParisFacadeTexture('#d7cab2', '#2f4538', '#223e5c'), gradientMap: toonGrad }),
-    new THREE.MeshToonMaterial({ color: 0xffffff, map: makeParisFacadeTexture('#e4d9c8', '#464d59', '#7d2026'), gradientMap: toonGrad }),
-    new THREE.MeshToonMaterial({ color: 0xffffff, map: makeParisFacadeTexture('#cbbca4', '#394654', '#1d4d3e'), gradientMap: toonGrad }),
+    facade(makeParisFacadeTexture('#dfd3be', '#33485c', '#9e2629')),
+    facade(makeParisFacadeTexture('#d7cab2', '#2f4538', '#223e5c')),
+    facade(makeParisFacadeTexture('#e4d9c8', '#464d59', '#7d2026')),
+    facade(makeParisFacadeTexture('#cbbca4', '#394654', '#1d4d3e')),
   ];
 
-  const awningRed = new THREE.MeshToonMaterial({ color: 0xffffff, map: makeCafeAwningTexture('#a32428'), gradientMap: toonGrad, side: THREE.DoubleSide });
-  const awningNavy = new THREE.MeshToonMaterial({ color: 0xffffff, map: makeCafeAwningTexture('#1f3b5b'), gradientMap: toonGrad, side: THREE.DoubleSide });
+  const awningRed = surface(0xffffff, { map: makeCafeAwningTexture('#a32428'), side: THREE.DoubleSide });
+  const awningNavy = surface(0xffffff, { map: makeCafeAwningTexture('#1f3b5b'), side: THREE.DoubleSide });
 
   return {
     facadeMats,
     zincRoofTex: makeParisZincRoofTexture(),
-    iron: new THREE.MeshToonMaterial({ color: 0x1a2026, gradientMap: toonGrad }),
-    stone: new THREE.MeshToonMaterial({ color: 0xd9cdb8, gradientMap: toonGrad }),
-    mansard: new THREE.MeshToonMaterial({ color: 0x3b4859, gradientMap: toonGrad }),
+    iron: surface(0x1a2026, { roughness: 0.5, metalness: 0.6 }),
+    stone: surface(0xd9cdb8),
+    mansard: surface(0x3b4859, { roughness: 0.5, metalness: 0.45 }),
     dormerWindow: new THREE.MeshBasicMaterial({ color: 0xffd082, toneMapped: false }),
     awnings: [awningRed, awningNavy],
     rope: new THREE.MeshBasicMaterial({ color: 0x222026 }),

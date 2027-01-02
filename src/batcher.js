@@ -15,17 +15,19 @@ export function createBatcher(scene) {
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
     mesh.count = 0;
+    mesh.castShadow = batch.cast;
+    mesh.receiveShadow = true;
     // See-through signs draw after the sky glow but before the runner and pickup glows.
     if (batch.material.transparent) mesh.renderOrder = -0.5;
     return mesh;
   }
 
-  function getBatch(geometry, material) {
+  function getBatch(geometry, material, cast) {
     const matKey = Array.isArray(material) ? material.map((m) => m.uuid).join() : material.uuid;
-    const key = `${geometry.uuid}|${matKey}`;
+    const key = `${geometry.uuid}|${matKey}|${cast}`;
     let batch = batches.get(key);
     if (!batch) {
-      batch = { geometry, material, slots: [], mesh: null };
+      batch = { geometry, material, cast, slots: [], mesh: null };
       batch.mesh = makeMesh(batch, START_CAPACITY);
       scene.add(batch.mesh);
       batches.set(key, batch);
@@ -45,12 +47,13 @@ export function createBatcher(scene) {
   }
 
   // Copies every mesh under `root` into the batches. `root` itself never joins the scene.
-  function add(root) {
+  // With `shadows`, solid pieces cast one unless they set userData.noShadow.
+  function add(root, shadows = false) {
     root.updateMatrixWorld(true);
     const handle = [];
     root.traverse((o) => {
       if (!o.isMesh) return;
-      const batch = getBatch(o.geometry, o.material);
+      const batch = getBatch(o.geometry, o.material, shadows && !o.material.transparent && !o.userData.noShadow);
       if (batch.slots.length === batch.mesh.instanceMatrix.count) grow(batch);
       const entry = { batch, index: batch.slots.length };
       batch.slots.push(entry);

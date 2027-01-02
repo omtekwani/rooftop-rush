@@ -485,6 +485,51 @@ export function makeRoofTexture(baseRgb = [63, 57, 84], dashRgba = 'rgba(255, 22
   return t;
 }
 
+// Roughness for rooftops (green channel): mostly dry, with smooth damp patches that reflect the sky.
+export function makeWetnessTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgb(0, 235, 0)';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 26; i++) {
+    const r = 14 + (i * 37) % 30;
+    const cx = (i * 97) % 256;
+    const cy = (i * 61) % 256;
+    // Draw across the edges too, so the pattern repeats without a seam.
+    for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+      const x = cx + ox;
+      const y = cy + oy;
+      if (x + r * 1.5 < 0 || x - r * 1.5 > 256 || y + r < 0 || y - r > 256) continue;
+      const wet = g.createRadialGradient(x, y, r * 0.35, x, y, r);
+      wet.addColorStop(0, `rgba(0, ${70 + (i % 4) * 25}, 0, 0.85)`);
+      wet.addColorStop(1, 'rgba(0, 235, 0, 0)');
+      g.fillStyle = wet;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1, 4);
+  t.anisotropy = 4;
+  return t;
+}
+
+// Fades from the right edge, for light spilling off a neon strip.
+export function makeSpillTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 1;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 64, 0);
+  grad.addColorStop(0, '#000');
+  grad.addColorStop(0.55, '#161616');
+  grad.addColorStop(1, '#8a8a8a');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 1);
+  return canvasTexture(c);
+}
+
 // Front face texture for AC unit obstacles.
 export function makeAcTexture() {
   const c = document.createElement('canvas');
@@ -583,6 +628,22 @@ function roundRect(g, x, y, w, h, r) {
 }
 
 // Authentic Hitman-2-inspired Mumbai chawl plaster facade (arched shuttered windows, balconies, cyan shop glow & warm light).
+// Copies only the lit window areas onto black, for surfaces that glow at dusk.
+function litWindowsTexture(c, rects) {
+  const lit = document.createElement('canvas');
+  lit.width = c.width;
+  lit.height = c.height;
+  const g = lit.getContext('2d');
+  g.fillRect(0, 0, lit.width, lit.height);
+  for (const [x, y, w, h] of rects) g.drawImage(c, x, y, w, h, x, y, w, h);
+  return canvasTexture(lit, true);
+}
+function facadeTexture(c, litRects) {
+  const t = canvasTexture(c, true);
+  t.userData.litWindows = litWindowsTexture(c, litRects);
+  return t;
+}
+
 export function makeMumbaiFacadeTexture(wallHex = '#c89b6e', trimHex = '#2a6f73', accentHex = '#8c3b2b') {
   const c = document.createElement('canvas');
   c.width = 256;
@@ -604,6 +665,7 @@ export function makeMumbaiFacadeTexture(wallHex = '#c89b6e', trimHex = '#2a6f73'
   }
 
   // 8 stories of chawl windows, horizontal balcony slabs & security grills
+  const lit = [];
   const floors = 8;
   const fh = 512 / floors;
   for (let fy = 0; fy < floors; fy++) {
@@ -639,6 +701,7 @@ export function makeMumbaiFacadeTexture(wallHex = '#c89b6e', trimHex = '#2a6f73'
       const wh = isShopFloor ? 38 : 30;
       const wy = y0 + (isShopFloor ? 14 : 16);
       const roll = ((fy * 11 + wx * 7) % 10) / 10;
+      if (roll < 0.48) lit.push([cx - ww / 2 + 4, wy + 8, ww - 8, wh - 10]);
 
       // Dark shuttered recess
       g.fillStyle = '#1b1414';
@@ -679,7 +742,7 @@ export function makeMumbaiFacadeTexture(wallHex = '#c89b6e', trimHex = '#2a6f73'
     }
   }
 
-  return canvasTexture(c, true);
+  return facadeTexture(c, lit);
 }
 
 // Sun-baked Mumbai concrete terrace with sandstone tint, subtle cracks & painted yellow kerb markings.
@@ -781,6 +844,7 @@ export function makeParisFacadeTexture(stoneHex = '#dfd4bf', shutterHex = '#3348
     g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke();
   }
 
+  const lit = [];
   const floors = 8;
   const fh = 512 / floors;
   for (let fy = 0; fy < floors; fy++) {
@@ -819,6 +883,7 @@ export function makeParisFacadeTexture(stoneHex = '#dfd4bf', shutterHex = '#3348
       const wh = isCafe ? 34 : 38;
       const wy = y0 + (isCafe ? 22 : 12);
       const roll = ((fy * 13 + wx * 5) % 10) / 10;
+      if (roll < 0.45) lit.push([cx - ww / 2 + 3, wy + 3, ww - 6, wh - 6]);
 
       // Dark shuttered frame recess
       g.fillStyle = '#1b1d28';
@@ -861,7 +926,7 @@ export function makeParisFacadeTexture(stoneHex = '#dfd4bf', shutterHex = '#3348
       }
     }
   }
-  return canvasTexture(c, true);
+  return facadeTexture(c, lit);
 }
 
 // Slate-blue seamed Parisian zinc rooftop deck with warm champagne-gold lane dashes.
@@ -985,6 +1050,7 @@ export function makeSfVictorianFacadeTexture(wallHex = '#8ca692', trimHex = '#f5
   g.fillStyle = 'rgba(20, 18, 22, 0.12)';
   for (let y = 0; y < 512; y += 8) g.fillRect(0, y, 256, 1.5);
 
+  const lit = [];
   const floors = 8;
   const fh = 512 / floors;
   for (let fy = 0; fy < floors; fy++) {
@@ -1016,6 +1082,7 @@ export function makeSfVictorianFacadeTexture(wallHex = '#8ca692', trimHex = '#f5
         const ph = fh - 28;
         const py = y0 + 13;
         const roll = ((fy * 9 + i * 5 + p * 3) % 10) / 10;
+        if (roll < 0.42) lit.push([px + 2, py + 2, pw - 4, ph - 4]);
         g.fillStyle = '#182230';
         g.fillRect(px, py, pw, ph);
         if (roll < 0.42) {
@@ -1030,7 +1097,7 @@ export function makeSfVictorianFacadeTexture(wallHex = '#8ca692', trimHex = '#f5
       }
     }
   }
-  return canvasTexture(c, true);
+  return facadeTexture(c, lit);
 }
 
 // San Francisco tar-and-gravel coastal rooftop deck with white & International Orange dashes.

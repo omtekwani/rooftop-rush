@@ -463,6 +463,8 @@ export function makeCourier(colors = {}, opts = {}) {
   shield.visible = false;
   if (!opts.isNpc) group.add(shield);
 
+  if (opts.isNpc) inner.traverse((o) => { o.castShadow = o.isMesh; });
+
   return {
     group,
     inner,
@@ -526,6 +528,7 @@ export function makeSpriteCourier(atlasUrl, tintHex = '#ffffff') {
 
   const group = new THREE.Group();
   const card = new THREE.Mesh(sharedSpritePlane, mat);
+  card.castShadow = true;
   group.add(card);
 
   // Crisp mobile-phone logo badge mounted over the backpack for San Francisco deliveries
@@ -569,6 +572,7 @@ export function makeSpriteCourier(atlasUrl, tintHex = '#ffffff') {
     isSprite: true,
     group,
     card,
+    tint: mat.color.clone(),
     phoneBadge,
     tex: baseTex,
     shield,

@@ -1,9 +1,9 @@
 // Graphics quality. "auto" starts from the device type and steps down if a run is not smooth.
 export const QUALITY_MODES = ['auto', 'low', 'medium', 'high'];
 export const QUALITY = {
-  low: { pixelRatio: 1, cityShare: 0.5 },
-  medium: { pixelRatio: 1.5, cityShare: 1 },
-  high: { pixelRatio: 2, cityShare: 1 },
+  low: { pixelRatio: 1, cityShare: 0.5, shadowSize: 0, glow: false },
+  medium: { pixelRatio: 1.5, cityShare: 1, shadowSize: 1024, glow: false },
+  high: { pixelRatio: 2, cityShare: 1, shadowSize: 2048, glow: true },
 };
 const ORDER = ['low', 'medium', 'high'];
 const WINDOW_SECONDS = 3;

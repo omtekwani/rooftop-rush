@@ -4,6 +4,7 @@
 // marigold festival bunting, palm trees & yellow-black auto-rickshaws below!
 import * as THREE from 'three';
 import { loadProp } from './props.js';
+import { surface, facade } from '../surfaces.js';
 import {
   makeMumbaiFacadeTexture,
   makeMumbaiTerraceTexture,
@@ -33,53 +34,37 @@ export function preloadMumbaiAssets() {
   return loadPromise;
 }
 
-export function createMumbaiMaterials(toonGrad) {
+export function createMumbaiMaterials() {
   const facadeMats = [
     // Warm ochre/cream plaster + teal trim + rust shutters
-    new THREE.MeshToonMaterial({
-      color: 0xffffff,
-      map: makeMumbaiFacadeTexture('#c99a6b', '#2b6d70', '#8c3b2b'),
-      gradientMap: toonGrad,
-    }),
+    facade(makeMumbaiFacadeTexture('#c99a6b', '#2b6d70', '#8c3b2b')),
     // Faded mustard yellow plaster + deep brown trim + forest green shutters
-    new THREE.MeshToonMaterial({
-      color: 0xffffff,
-      map: makeMumbaiFacadeTexture('#cfa95f', '#543524', '#265c42'),
-      gradientMap: toonGrad,
-    }),
+    facade(makeMumbaiFacadeTexture('#cfa95f', '#543524', '#265c42')),
     // Sun-baked dusty terracotta pink + cream trim + teal shutters
-    new THREE.MeshToonMaterial({
-      color: 0xffffff,
-      map: makeMumbaiFacadeTexture('#b86f5c', '#d8c2a6', '#215f63'),
-      gradientMap: toonGrad,
-    }),
+    facade(makeMumbaiFacadeTexture('#b86f5c', '#d8c2a6', '#215f63')),
     // Coastal weathered teal-blue chawl + ochre trim + dark wood shutters
-    new THREE.MeshToonMaterial({
-      color: 0xffffff,
-      map: makeMumbaiFacadeTexture('#4d8084', '#c9934c', '#5e2e20'),
-      gradientMap: toonGrad,
-    }),
+    facade(makeMumbaiFacadeTexture('#4d8084', '#c9934c', '#5e2e20')),
   ];
 
   const tileRoofTex = makeTileRoofTexture();
   return {
     facadeMats,
     terraceTex: makeMumbaiTerraceTexture(),
-    parapet: new THREE.MeshToonMaterial({ color: 0xb98d68, gradientMap: toonGrad }),
-    parapetCap: new THREE.MeshToonMaterial({ color: 0x7c3e2b, gradientMap: toonGrad }),
-    tileRoof: new THREE.MeshToonMaterial({ color: 0xffffff, map: tileRoofTex, gradientMap: toonGrad }),
-    shedPost: new THREE.MeshToonMaterial({ color: 0x452d1d, gradientMap: toonGrad }),
-    dish: new THREE.MeshToonMaterial({ color: 0xe6e8ed, gradientMap: toonGrad }),
+    parapet: surface(0xb98d68),
+    parapetCap: surface(0x7c3e2b),
+    tileRoof: surface(0xffffff, { map: tileRoofTex }),
+    shedPost: surface(0x452d1d),
+    dish: surface(0xe6e8ed, { roughness: 0.4, metalness: 0.4 }),
     rope: new THREE.MeshBasicMaterial({ color: 0x241a15 }),
     clothes: [
-      new THREE.MeshToonMaterial({ color: 0xe86b2c, gradientMap: toonGrad }), // saffron/orange
-      new THREE.MeshToonMaterial({ color: 0x1e8e8b, gradientMap: toonGrad }), // peacock teal
-      new THREE.MeshToonMaterial({ color: 0xf4c430, gradientMap: toonGrad }), // marigold yellow
-      new THREE.MeshToonMaterial({ color: 0xf4ede1, gradientMap: toonGrad }), // off-white cotton
-      new THREE.MeshToonMaterial({ color: 0xc22b5b, gradientMap: toonGrad }), // magenta saree
+      surface(0xe86b2c), // saffron/orange
+      surface(0x1e8e8b), // peacock teal
+      surface(0xf4c430), // marigold yellow
+      surface(0xf4ede1), // off-white cotton
+      surface(0xc22b5b), // magenta saree
     ],
-    buntingGold: new THREE.MeshBasicMaterial({ color: 0xffb830, side: THREE.DoubleSide, toneMapped: false }),
-    buntingRed: new THREE.MeshBasicMaterial({ color: 0xe6482e, side: THREE.DoubleSide, toneMapped: false }),
+    buntingGold: surface(0xffb830, { side: THREE.DoubleSide }),
+    buntingRed: surface(0xe6482e, { side: THREE.DoubleSide }),
     streetGlow: new THREE.MeshBasicMaterial({ color: 0x2b1d18 }),
     shopCyan: new THREE.MeshBasicMaterial({ color: 0x35d9d2, toneMapped: false }),
     shopWarm: new THREE.MeshBasicMaterial({ color: 0xffb44c, toneMapped: false }),

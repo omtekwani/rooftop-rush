@@ -28,7 +28,7 @@ Sprint across **4 distinct cities and 20 districts**, dodge themed obstacles, ju
 
 ## Tech stack
 
-- [Three.js](https://threejs.org) (`InstancedMesh`, merged geometries, cel-shaded toon lighting, zero fullscreen bloom overhead)
+- [Three.js](https://threejs.org) (`InstancedMesh`, merged geometries, physically based materials, sun shadows, optional neon glow)
 - **10 custom low-poly Blender 5.3 `.glb` props** (Mumbai: Sintex tank, `thela` cart, palm tree, auto-rickshaw; Paris: café table, chimney stack, street lamp; San Francisco: tech crates, redwood water tower, trolley pole)
 - [Vite](https://vite.dev) build pipeline
 - Web Audio API SFX + **4 per-city seamless lo-fi MP3 loops** (`tokyo-lofi.mp3`, `mumbai-lofi.mp3`, `paris-lofi.mp3`, `sf-lofi.mp3`)
@@ -68,6 +68,9 @@ src/levels.js         4 worlds (20 districts), difficulties & Daily Challenge
 src/worlds/           Dedicated Mumbai, Paris & San Francisco 3D builders (.glb props)
 src/rules.js          Course generation, hits & scoring rules (tested, no graphics)
 src/batcher.js        Draws repeated scenery in shared batches
+src/lighting.js       Sunset sky, sun shadows & sky reflections
+src/surfaces.js       Realistic scenery materials
+src/glow.js           Neon glow (High graphics only)
 src/quality.js        Low / Medium / High graphics, with automatic step-down
 src/textures.js       Procedural facades, roofs, signs, badges & UI textures
 src/customers.js      Client-side city-themed customer orders & post-run reviews

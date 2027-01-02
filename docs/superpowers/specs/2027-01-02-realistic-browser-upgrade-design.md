@@ -1,7 +1,7 @@
 # Rooftop Rush: realistic upgrade plan (Three.js + Blender, in the browser)
 
-Status: **approved.** Steps 1.1 and 1.2 are done on this branch, except the frame rate check on
-real devices. Step 1.3 waits for that check.
+Status: **approved.** Steps 1.1, 1.2 and 1.3 are done on this branch. The 1.2 build ran smoothly on
+the owner's phone; the 1.3 lighting still needs the same check before step 1.4.
 
 ## Goal
 
@@ -80,7 +80,7 @@ Shadows draw some objects a second time, so the draw call savings have to come f
 Each Blender prop was 6 to 25 draw calls and is now 1. Compared one by one against the originals,
 at most 57 edge pixels changed in a 350,000-pixel picture. Code: `src/worlds/props.js`.
 
-### 1.2 Finish the speed work (done, device check pending)
+### 1.2 Finish the speed work (done)
 - All roofs, railings, bulbs, posts, signs and obstacles draw in shared batches (`src/batcher.js`).
 - Batch slots and power-up models are reused during a run.
 - Only the chosen city's props, materials and signs are loaded.
@@ -89,11 +89,20 @@ at most 57 edge pixels changed in a 350,000-pixel picture. Code: `src/worlds/pro
 
 **Check:** 60 fps on your own phone in all four cities, before any heavier art goes in.
 
-### 1.3 Lighting
-- Swap cartoon materials for realistic ones, and light them with colours taken from the game's own sky.
-- Add sun shadows that follow the runner.
-- One sunset drives the sun, sky, haze, windows and neon together.
-- High quality only: glow on neon, and soft contact shading if it fits the frame budget.
+### 1.3 Lighting (done, device check pending)
+- Realistic materials replace the cartoon ones in all four cities, with bump detail and reflections
+  of the game's own sky (`src/surfaces.js`).
+- One sunset drives the sun, shadows, sky, clouds, haze, windows and neon (`src/lighting.js`).
+- Damp patches on Tokyo and San Francisco roofs; neon light spills onto Tokyo's concrete.
+- High only: neon glow (`src/glow.js`). Contact shading was left out to protect the frame budget.
+
+| Quality | Shadows | Neon glow | Peak draw calls: Tokyo / Mumbai / Paris / SF |
+| --- | --- | --- | --- |
+| Low | Off | Off | 103 / 109 / 87 / 92 |
+| Medium (phones start here) | 1024 px | Off | 165 / 140 / 119 / 112 |
+| High (PCs start here) | 2048 px | On | as Medium, plus 6 for the glow |
+
+Checked every 25 m over a District 5 course. At most 63,000 triangles, counting the shadow pass.
 
 ### 1.4 Tokyo Blender kit
 - **Roofs:** concrete, parapets, railings, pipes, vents, stairwell, water tank, AC unit, antennas, neon signs.
