@@ -26,25 +26,15 @@ import { createBatcher } from './batcher.js';
 import { createQuality, QUALITY, QUALITY_MODES } from './quality.js';
 import {
   LANES, GRAVITY, JUMP_V, SLIDE_TIME,
+  SKID_TIME, laneGrip, rainAt, planSwing, swingX,
   planSections, planPattern, patternStep, hitsObstacle, isNearMiss, starsFor,
 } from './rules.js';
 import { makeCourier, makeSpriteCourier, poseCourier } from './courier.js';
 import { preloadRen, renReady, makeRen } from './ren.js';
-import {
-  preloadTokyoAssets,
-  tokyoReady,
-  createTokyoMaterials,
-  dressTokyoRoof,
-  buildTokyoObstacle,
-  buildTokyoBuilding,
-  buildTokyoRoofBlock,
-} from './worlds/tokyo.js';
-import {
-  preloadMumbaiAssets,
-  createMumbaiMaterials,
-  dressMumbaiRoof,
-  buildMumbaiObstacle,
-} from './worlds/mumbai.js';
+import { createRain } from './rain.js';
+import { weather } from './worlds/kit.js';
+import { tokyo } from './worlds/tokyo.js';
+import { mumbai } from './worlds/mumbai.js';
 import {
   preloadParisAssets,
   createParisMaterials,
@@ -147,7 +137,7 @@ scene.add(sunGlow);
 
 const sunDisc = new THREE.Mesh(
   new THREE.CircleGeometry(24, 36),
-  new THREE.MeshBasicMaterial({ color: 0xffd08a, fog: false, toneMapped: false, depthWrite: false }),
+  new THREE.MeshBasicMaterial({ color: 0xffd08a, fog: false, toneMapped: false, depthWrite: false, transparent: true }),
 );
 sunDisc.renderOrder = -1;
 scene.add(sunDisc);
@@ -156,6 +146,7 @@ const hemi = new THREE.HemisphereLight(0xffc6a0, 0x2a1840, 1.3);
 scene.add(hemi);
 const sun = createSun(scene);
 const sunLight = sun.light;
+const rain = createRain(scene, weather.time);
 // Dim sky light from behind the camera, so surfaces facing the player keep their shape.
 const fillLight = new THREE.DirectionalLight(0xb8c4ff, 0.5);
 fillLight.position.set(0.5, 0.8, 1);
@@ -335,14 +326,20 @@ function lerpKey(p, field, out) {
 
 const buildingMats = [];
 const runnerLight = new THREE.Color(0xffffff);
-let lastTodP = -1;
-function applyTimeOfDay(p) {
-  if (Math.abs(p - lastTodP) <= 0.002) return;
+const stormTop = new THREE.Color(0x343b4a), stormMid = new THREE.Color(0x77777d);
+let lastTodP = -1, lastRain = 0;
+// `wet` is how hard it is raining (0..1): clouds cover the sun and the sky turns grey.
+function applyTimeOfDay(p, wet = 0) {
+  if (Math.abs(p - lastTodP) <= 0.002 && Math.abs(wet - lastRain) <= 0.01) return;
   lastTodP = p;
+  lastRain = wet;
   lerpKey(p, 't', skyU.top.value);
   lerpKey(p, 'm', skyU.mid.value);
   lerpKey(p, 'b', skyU.bottom.value);
-  skyU.stars.value = clamp((p - 0.55) / 0.35, 0, 1);
+  const night = 1 - p * 0.72;
+  skyU.top.value.lerp(tmpA.copy(stormTop).multiplyScalar(night), wet * 0.75);
+  skyU.mid.value.lerp(tmpA.copy(stormMid).multiplyScalar(night), wet * 0.6);
+  skyU.stars.value = clamp((p - 0.55) / 0.35, 0, 1) * (1 - wet);
   skyU.dusk.value = p;
   sunDirection(p, skyU.sunDir.value);
   skyU.sunColor.value.copy(tmpA.set(0xffc58a).lerp(tmpB.set(0xff5a3c), p));
@@ -352,7 +349,7 @@ function applyTimeOfDay(p) {
   hemi.groundColor.copy(skyU.mid.value).multiplyScalar(0.5);
   hemi.intensity = 1.5 - p * 0.15;
   scene.environmentIntensity = 0.75 - p * 0.45;
-  sunLight.intensity = 4.6 * (1 - p) ** 1.3 + 0.35;
+  sunLight.intensity = (4.6 * (1 - p) ** 1.3 + 0.35) * (1 - wet * 0.6);
   sunLight.color.copy(tmpA.set(0xffb27a).lerp(tmpB.set(p > 0.8 ? 0x8088ff : 0xff6a4a), p));
   fillLight.intensity = 0.55 + p * 0.25;
   const windowLight = 0.35 + p * 1.5;
@@ -361,19 +358,17 @@ function applyTimeOfDay(p) {
   runnerLight.set(0xffffff).lerp(tmpB.set(0x9a92c8), p * 0.6);
   if (courier) tintCourier();
   sunDisc.material.color.copy(tmpA.set(0xffd890).lerp(tmpB.set(0xff4a3a), p));
-  sunGlowMat.opacity = Math.max(0.15, 0.9 - p * 0.65);
+  sunGlowMat.opacity = Math.max(0.15, 0.9 - p * 0.65) * (1 - wet * 0.8);
+  sunDisc.material.opacity = 1 - wet * 0.85;
 }
 
 // ---------------------------------------------------------------- materials & shared geometries
 // Each city's textures, materials and props are only made when that city is first chosen.
-// Tokyo's kit replaces whole buildings, so it only joins in once every file has arrived
-// (see useCityKit); until then Tokyo uses the built-in shapes below.
+// Tokyo and Mumbai have full Blender kits. A kit replaces whole buildings, so it only joins in
+// once every file has arrived (see useCityKit); until then the built-in shapes below are used.
 const CITY_KITS = {
-  tokyo: {
-    preload: preloadTokyoAssets, ready: tokyoReady, live: false, create: createTokyoMaterials,
-    dress: dressTokyoRoof, obstacle: buildTokyoObstacle, building: buildTokyoBuilding, roofBlock: buildTokyoRoofBlock,
-  },
-  mumbai: { preload: preloadMumbaiAssets, create: createMumbaiMaterials, roofTex: 'terraceTex', dress: dressMumbaiRoof, obstacle: buildMumbaiObstacle },
+  tokyo,
+  mumbai,
   paris: { preload: preloadParisAssets, create: createParisMaterials, roofTex: 'zincRoofTex', dress: dressParisRoof, obstacle: buildParisObstacle },
   sf: { preload: preloadSfAssets, create: createSfMaterials, roofTex: 'roofTex', dress: dressSfRoof, obstacle: buildSfObstacle },
 };
@@ -654,7 +649,7 @@ let coinRotY = 0;
 function placeCityBuilding(b, dPos) {
   const near = Math.random() < 0.55;
   const kit = cityKit(activeWorldId);
-  const clear = kit && kit.building ? 9.5 : 8.5; // room for Tokyo's balconies and stairwells
+  const clear = kit && kit.building ? 9.5 : 8.5; // room for a kit's balconies and rooftop rooms
   const x = b.side * (near ? rand(clear + b.w / 2, 22) : rand(26, 95));
   const top = near ? rand(-14, 6) : rand(-6, 42);
   b.d = dPos;
@@ -957,7 +952,9 @@ function populate(from, to) {
 function placePattern(d) {
   const L = state.level;
   const { kind, placed } = planPattern(L);
-  for (const [ln, t] of placed) addObstacle(d, ln, t);
+  // Moving washing only hangs on its own, so it never sweeps across another obstacle.
+  const moves = kind === 'single' && placed[0][1] === 'high' && L.swing && Math.random() < L.swing;
+  for (const [ln, t] of placed) addObstacle(d, ln, t, moves);
 
   const used = new Set(placed.map((p) => p[0]));
   const free = [0, 1, 2].filter((l) => !used.has(l));
@@ -983,12 +980,13 @@ function placePattern(d) {
   }
 }
 
-function addObstacle(d, lane, type) {
+function addObstacle(d, lane, type, moves = false) {
   const x = LANES[lane];
   const mesh = new THREE.Group();
   const kit = cityKit(activeWorldId);
   const { bMats } = signsFor(activeWorldId);
-  let hit = kit ? kit.obstacle(type, mesh, kit.mats, pick, bMats) : null;
+  const moving = moves && Boolean(kit && kit.line);
+  let hit = kit ? kit.obstacle(type, mesh, kit.mats, pick, bMats, moving) : null;
   if (!hit) {
     if (type === 'low') {
       const b = new THREE.Mesh(geos.acBody, acBodyMats);
@@ -1017,7 +1015,14 @@ function addObstacle(d, lane, type) {
     }
   }
   mesh.position.set(x, 0, -d);
-  obstacles.push({ d, x, lane, type, slots: scenery.add(mesh, true), nearAwarded: false, ...hit });
+  const o = { d, x, lane, type, slots: scenery.add(mesh, true), nearAwarded: false, ...hit };
+  if (moving) {
+    const posts = new THREE.Group();
+    kit.line(posts);
+    posts.position.z = -d;
+    Object.assign(o, { swing: planSwing(lane), mesh, lineSlots: scenery.add(posts, true) });
+  }
+  obstacles.push(o);
 }
 
 function releaseCoinSlot(slot) {
@@ -1110,10 +1115,15 @@ function disposeSeg(s) {
   if (s.group) scene.remove(s.group);
 }
 
+function removeObstacle(o) {
+  scenery.remove(o.slots);
+  if (o.lineSlots) scenery.remove(o.lineSlots);
+}
+
 function cleanup() {
   const cut = state.dist - 25;
   compactInPlace(segments, (s) => (s.d1 < cut ? (disposeSeg(s), false) : true));
-  compactInPlace(obstacles, (o) => (o.d < cut ? (scenery.remove(o.slots), false) : true));
+  compactInPlace(obstacles, (o) => (o.d < cut ? (removeObstacle(o), false) : true));
   compactInPlace(pickups, (p) => {
     if (p.d >= cut) return true;
     if (p.type === 'coin') {
@@ -1127,7 +1137,7 @@ function cleanup() {
 
 function clearWorld() {
   segments.forEach(disposeSeg);
-  obstacles.forEach((o) => scenery.remove(o.slots));
+  obstacles.forEach(removeObstacle);
   for (const p of pickups) {
     if (p.type === 'coin') {
       if (!p.taken) releaseCoinSlot(p.slot);
@@ -1165,10 +1175,11 @@ function resetRun(level) {
     crashVelZ: 0,
     shieldT: (!level.demo && diff.freeShield > 0) ? 4.5 : 0,
     stumbleLeft: level.demo ? 0 : diff.stumbleBuffer,
-    invulnT: 0, combo: 1, comboT: 0, nearMisses: 0,
+    invulnT: 0, combo: 1, comboT: 0, nearMisses: 0, skidT: 0, rain: 0,
     zip: null, falling: false,
     coins: 0, coinsTotal: 0, endT: 0, outcome: null, shake: 0, hintT: 0, popT: 0, goHideT: 0,
   });
+  weather.wet.value = 0;
   nextBoostD = 95;
   nextPowerD = 72;
   finishPlaced = false;
@@ -1645,7 +1656,17 @@ function updateRun(dt) {
   if (state.falling) state.speed *= 1 - dt * 1.5;
   state.dist += state.speed * dt;
 
-  state.x += (LANES[state.lane] - state.x) * Math.min(1, dt * 16);
+  const wasDry = state.rain === 0;
+  state.rain = rainAt(L, state.elapsed);
+  if (wasDry && state.rain > 0) {
+    showPop('MONSOON!');
+    if (!state.seen.has('rain')) {
+      state.seen.add('rain');
+      showHint('Wet roof! You skid when you land', 3.5);
+    }
+  }
+  if (state.skidT > 0) state.skidT -= dt;
+  state.x += (LANES[state.lane] - state.x) * Math.min(1, dt * laneGrip(state.skidT));
   if (state.slideT > 0) state.slideT -= dt;
   if (state.jumpBufT > 0) state.jumpBufT -= dt;
 
@@ -1672,6 +1693,11 @@ function updateRun(dt) {
       state.y = 0;
       state.vy = 0;
       state.coyote = 0.12;
+      if (wasAir && state.rain > 0.3) {
+        state.skidT = SKID_TIME;
+        rain.splash(state.x, -state.dist);
+        sfx.splash();
+      }
       if (wasAir && state.jumpBufT > 0) {
         doJump();
       } else if (wasAir && state.slideQueued) {
@@ -1692,6 +1718,13 @@ function updateRun(dt) {
       }
       if (state.y < -9) return endRun('fell');
     }
+  }
+
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
+    if (!o.swing) continue;
+    o.x = o.mesh.position.x = swingX(o.lane, o.swing, state.elapsed);
+    scenery.move(o.slots, o.mesh);
   }
 
   if (!state.falling) {
@@ -1755,7 +1788,8 @@ function updateRun(dt) {
 
 const HINTS = {
   low: ['Jump over rooftop units', 'Swipe up to jump over rooftop units'],
-  high: ['Slide under signboards', 'Swipe down to slide under signs'],
+  high: ['Slide under it', 'Swipe down to slide under'],
+  swing: ['Blowing washing changes lanes: slide under', 'Blowing washing changes lanes: swipe down'],
   block: ['Water tanks: change lane', 'Water tanks: swipe to change lane'],
   zip: ['Jump up to grab the zipline!', 'Swipe up to grab the zipline!'],
   gap: ['Jump across the gap', 'Swipe up to jump the gap'],
@@ -1765,9 +1799,10 @@ function tutorialHints() {
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
     const ahead = o.d - state.dist;
-    if (ahead > 0 && ahead < 26 && !state.seen.has(o.type)) {
-      state.seen.add(o.type);
-      showHint(HINTS[o.type][t]);
+    const kind = o.swing ? 'swing' : o.type;
+    if (ahead > 0 && ahead < 26 && !state.seen.has(kind)) {
+      state.seen.add(kind);
+      showHint(HINTS[kind][t]);
       return;
     }
   }
@@ -2051,7 +2086,13 @@ function updateVisuals(dt) {
   if (state.level.demo) p = 0.3 + 0.22 * Math.sin(state.anim * 0.07);
   else p = clamp(state.elapsed / state.level.time, 0, 1);
   state.timeOfDay = p;
-  applyTimeOfDay(p);
+  applyTimeOfDay(p, state.rain);
+  weather.time.value = state.anim;
+  weather.sky.value.copy(skyU.mid.value);
+  // Roofs soak quickly and dry slowly.
+  const soak = state.rain > weather.wet.value ? 0.5 : 0.12;
+  weather.wet.value += clamp(state.rain - weather.wet.value, -soak * dt, soak * dt);
+  sfx.setRain(state.mode === 'run' || state.mode === 'ending' ? state.rain : 0);
 
   const portrait = camera.aspect < 0.8;
   const back = portrait ? 7.6 : 6.6;
@@ -2074,6 +2115,7 @@ function updateVisuals(dt) {
   camTarget.set(state.x * 0.7, 1.3 + fy * 0.35, z - 9);
   camera.lookAt(camTarget);
 
+  rain.update(state.mode === 'paused' ? 0 : dt, state.rain, camera, skyU.mid.value);
   sky.position.copy(camera.position);
   skyU.drift.value = state.anim * 0.0006;
   const elev = 0.1 - 0.2 * p;

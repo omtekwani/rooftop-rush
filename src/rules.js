@@ -52,6 +52,28 @@ export function patternStep(L, speed, boosting, rng = Math.random) {
   return Math.max(between(rng, L.spacing[0], L.spacing[1]), estSpd * minSec);
 }
 
+// How hard it is raining, 0..1. A level lists its showers as fractions of its time limit.
+export function rainAt(L, elapsed) {
+  let wet = 0;
+  for (const [from, to] of L.rain || []) {
+    wet = Math.max(wet, Math.min(1, (elapsed - from * L.time) / 2, (to * L.time - elapsed) / 2));
+  }
+  return wet;
+}
+
+// Landing on a wet roof skids: for a moment the runner drifts between lanes instead of snapping.
+export const SKID_TIME = 0.6;
+export const laneGrip = (skidT) => (skidT > 0 ? 4 : 16);
+
+// Washing blown along its line, back and forth between `lane` and the one next to it.
+export function planSwing(lane, rng = Math.random) {
+  const to = lane === 1 ? (rng() < 0.5 ? 0 : 2) : 1;
+  return { to, phase: rng() * Math.PI * 2 };
+}
+export function swingX(lane, { to, phase }, t) {
+  return LANES[lane] + (LANES[to] - LANES[lane]) * (0.5 - 0.5 * Math.cos(t * 2.5 + phase));
+}
+
 const playerHeight = (p) => (p.slideT > 0 ? 0.85 : 1.75);
 
 export function hitsObstacle(o, p) {

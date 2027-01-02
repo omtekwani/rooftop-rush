@@ -89,12 +89,13 @@ export const WORLDS = {
       ['गरमा गरम', 'HOT & SPICY', '#39ff88'],
     ],
     finish: ['गरमा गरम', 'VADA PAV DROP', '#ffaa2b'],
+    // rain: showers, as fractions of the time limit. swing: how many clotheslines move.
     districts: [
-      { district: 'Dadar',        jp: 'दादर',        distance: 600,  time: 50, pace: 1.03, gap: 3.4, roof: [55, 85], spacing: [17, 24], zip: 0.16 },
-      { district: 'Bandra',       jp: 'बांद्रा',      distance: 850,  time: 60, pace: 0.99, gap: 3.9, roof: [50, 80], spacing: [15, 21], zip: 0.25 },
-      { district: 'Lower Parel',  jp: 'लोअर परेल',   distance: 1100, time: 70, pace: 0.96, gap: 4.4, roof: [45, 75], spacing: [13, 19], zip: 0.30 },
-      { district: 'Marine Drive', jp: 'मरीन ड्राइव', distance: 1350, time: 78, pace: 0.95, gap: 4.9, roof: [45, 70], spacing: [12, 17], zip: 0.35 },
-      { district: 'Colaba',       jp: 'कोलाबा',      distance: 1700, time: 88, pace: 0.94, gap: 5.4, roof: [40, 65], spacing: [11, 15], zip: 0.40 },
+      { district: 'Dadar',        jp: 'दादर',        distance: 600,  time: 50, pace: 1.03, gap: 3.4, roof: [55, 85], spacing: [17, 24], zip: 0.16, rain: [[0.5, 0.8]] },
+      { district: 'Bandra',       jp: 'बांद्रा',      distance: 850,  time: 60, pace: 0.99, gap: 3.9, roof: [50, 80], spacing: [15, 21], zip: 0.25, rain: [[0.35, 0.7]], swing: 0.5 },
+      { district: 'Lower Parel',  jp: 'लोअर परेल',   distance: 1100, time: 70, pace: 0.96, gap: 4.4, roof: [45, 75], spacing: [13, 19], zip: 0.30, rain: [[0.3, 0.7]], swing: 0.6 },
+      { district: 'Marine Drive', jp: 'मरीन ड्राइव', distance: 1350, time: 78, pace: 0.95, gap: 4.9, roof: [45, 70], spacing: [12, 17], zip: 0.35, rain: [[0.15, 0.4], [0.6, 0.9]], swing: 0.7 },
+      { district: 'Colaba',       jp: 'कोलाबा',      distance: 1700, time: 88, pace: 0.94, gap: 5.4, roof: [40, 65], spacing: [11, 15], zip: 0.40, rain: [[0.1, 0.45], [0.6, 0.95]], swing: 0.8 },
     ],
   },
   paris: {

@@ -1,7 +1,7 @@
 # Rooftop Rush: realistic upgrade plan (Three.js + Blender, in the browser)
 
 Status: **approved.** Steps 1.1, 1.2 and 1.3 are done on this branch. The 1.2 build ran smoothly on
-the owner's phone; the 1.3 lighting passed the same check. Step 1.4 (Tokyo kit) passed too and is live. Step 1.5 (Ren in 3D) is built and waits for its phone check.
+the owner's phone; the 1.3 lighting passed the same check. Step 1.4 (Tokyo kit) passed too and is live. Step 1.5 (Ren in 3D) is live too. Phase 2 has started with Mumbai (see 2.1).
 
 ## Goal
 
@@ -144,6 +144,18 @@ used on Low and whenever the model is missing. Champ and Dash are still pictures
 | San Francisco | Painted wood, rolling fog | Roofs at different heights; fog that hides what's ahead |
 
 Champ and Dash become 3D on Ren's skeleton, and outfits change the actual clothes.
+
+**Mumbai: built, waiting for a play test on a phone.**
+
+- New Blender kit in `art/mumbai/`. Tokyo and Mumbai share one loader (`src/worlds/kit.js`).
+- Each district has one or two showers. While it rains, landing skids for 0.6 s: changing lanes
+  is slower, but always quick enough to reach a free lane before the next row.
+- From Bandra on, 50–80% of clotheslines that hang on their own blow between two lanes.
+  Sliding always gets under them.
+- A test bot ran 360 full levels with collisions on. It delivered 173 of 180 in storms and 172 of
+  180 without them.
+- Medium: 120 draw calls (168 at most) and 140,856 triangles. Low: 94 (137 at most) and 58,762.
+  The menu loads 3.6 MB.
 
 ### 2.2 New features, in priority order
 1. **Endless mode:** no finish line, rising speed, a new city every 1,000 m.

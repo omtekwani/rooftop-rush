@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { WORLDS, DIFFICULTIES, getWorldLevels, getLevelConfig } from '../src/levels.js';
 import {
   LANES, GRAVITY, JUMP_V, SLIDE_TIME,
-  planSections, planPattern, patternStep, hitsObstacle, isNearMiss, starsFor,
+  planSections, planPattern, patternStep, hitsObstacle, SKID_TIME, laneGrip, rainAt, planSwing, swingX, isNearMiss, starsFor,
 } from '../src/rules.js';
 
 function seeded(seed) {
@@ -110,4 +110,37 @@ test('stars reward time and coins up to the difficulty limit', () => {
   assert.equal(starsFor(L, medium, 20, 100, 100), 4);
   assert.equal(starsFor(L, hard, 20, 0, 100), 4);
   assert.equal(starsFor(L, hard, 20, 45, 100), 5);
+});
+
+test('showers fade in and out inside their window, and only where a level has them', () => {
+  const L = { time: 100, rain: [[0.4, 0.6]] };
+  assert.equal(rainAt(L, 39), 0);
+  assert.ok(rainAt(L, 41) > 0 && rainAt(L, 41) < 1);
+  assert.equal(rainAt(L, 50), 1);
+  assert.equal(rainAt(L, 61), 0);
+  assert.equal(rainAt({ time: 100 }, 50), 0);
+});
+
+test('a slippery landing is slower to steer but still leaves time to dodge', () => {
+  const dodge = (skid) => {
+    let x = 0, t = 0;
+    while (LANES[2] - x > LANES[2] - BOX.block.halfW - 0.18 && t < 2) { // until clear of the block's lane
+      x += (LANES[2] - x) * Math.min(1, laneGrip(skid - t) / 60);
+      t += 1 / 60;
+    }
+    return t;
+  };
+  assert.ok(dodge(SKID_TIME) > dodge(0) * 2);
+  for (const diff of Object.values(DIFFICULTIES)) assert.ok(dodge(SKID_TIME) < diff.minSpaceBoost / 2, diff.id);
+});
+
+test('moving washing stays between two neighbouring lanes and can always be slid under', () => {
+  for (let lane = 0; lane < 3; lane++) {
+    const swing = planSwing(lane, () => 0.3);
+    assert.equal(Math.abs(swing.to - lane), 1);
+    let lo = 9, hi = -9;
+    for (let t = 0; t < 10; t += 0.05) { const x = swingX(lane, swing, t); lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    assert.ok(Math.abs(lo - Math.min(LANES[lane], LANES[swing.to])) < 0.05);
+    assert.ok(Math.abs(hi - Math.max(LANES[lane], LANES[swing.to])) < 0.05);
+  }
 });

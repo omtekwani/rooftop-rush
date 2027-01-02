@@ -9,7 +9,7 @@ Sprint across **4 distinct cities and 20 districts**, dodge themed obstacles, ju
 
 - **4 distinct cities (20 districts):**
   - **Tokyo (東京):** Neon bilingual skyline, Tokyo Tower horizon landmark, AC units, sign gantries, and lo-fi beats.
-  - **Mumbai (मुंबई):** Golden-hour chawls, Bandra–Worli Sea Link, Mangalore tiled sheds, Sintex water tanks, wooden `thela` carts, laundry clotheslines, palm trees, auto-rickshaws, and tabla/bansuri lo-fi.
+  - **Mumbai (मुंबई):** Golden-hour chawls, Bandra–Worli Sea Link, Mangalore tiled roofs, black water tanks, wooden `thela` carts, palm trees and tabla/bansuri lo-fi. **Monsoon showers** make landings skid, and from Bandra on, washing blows from lane to lane.
   - **Paris (France):** Haussmann cream limestone apartments, slate-blue zinc roofs, wrought-iron balustrades, Eiffel Tower, bistro café tables, chimney stacks, street lamps, striped awnings, and café accordion lo-fi.
   - **San Francisco (SF):** Painted Ladies pastel Victorian rowhouses, Golden Gate Bridge, crisscrossing cable-car wires, redwood water towers, smartphone delivery crates, mobile logo backpack badge, and coastal Rhodes lo-fi.
 - **3 high-resolution couriers + outfits:** **Ren** (Neon Courier), **Champ** (#1 Crown Runner), and **Dash** (Hoodie Skater). Ren is a 3D character with 12 moves on Medium and High graphics; Champ, Dash and Low graphics use aligned `4×3` WebP sprite atlases with delivery backpacks and 3D backward-fall crash physics.
@@ -30,8 +30,9 @@ Sprint across **4 distinct cities and 20 districts**, dodge themed obstacles, ju
 
 - [Three.js](https://threejs.org) (`InstancedMesh`, merged geometries, physically based materials, sun shadows, optional neon glow)
 - **Tokyo Blender kit:** 16 rooftop pieces, 6 buildings made from 8 wall pieces, worn textures and baked contact shading. To rebuild: `pip install bpy numpy pillow`, then `python art/tokyo/textures.py` and `python art/tokyo/build.py`
+- **Mumbai Blender kit:** chawl and brick buildings, rooftop rooms, tarpaulin sheds, cloth that moves in the wind, and roofs that collect puddles. To rebuild: `python art/mumbai/textures.py` and `python art/mumbai/build.py`
 - **Ren in 3D:** model, folds and moves are all built by `python art/ren/build.py` (moves are in `art/ren/moves.py`)
-- **10 custom low-poly Blender 5.3 `.glb` props** (Mumbai: Sintex tank, `thela` cart, palm tree, auto-rickshaw; Paris: café table, chimney stack, street lamp; San Francisco: tech crates, redwood water tower, trolley pole)
+- **6 custom low-poly Blender 5.3 `.glb` props** (Paris: café table, chimney stack, street lamp; San Francisco: tech crates, redwood water tower, trolley pole)
 - [Vite](https://vite.dev) build pipeline
 - Web Audio API SFX + **4 per-city seamless lo-fi MP3 loops** (`tokyo-lofi.mp3`, `mumbai-lofi.mp3`, `paris-lofi.mp3`, `sf-lofi.mp3`)
 
@@ -70,6 +71,8 @@ src/levels.js         4 worlds (20 districts), difficulties & Daily Challenge
 src/ren.js            3D Ren: outfits, moves and ribbons
 src/worlds/           Dedicated Tokyo, Mumbai, Paris & San Francisco 3D builders (.glb props)
 art/tokyo/            Blender source and build scripts for the Tokyo kit
+art/mumbai/           Blender source and build scripts for the Mumbai kit
+art/paint.py, kit.py  Tools shared by the city kits
 art/ren/              Blender source and build scripts for Ren
 src/rules.js          Course generation, hits & scoring rules (tested, no graphics)
 src/batcher.js        Draws repeated scenery in shared batches

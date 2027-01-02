@@ -86,6 +86,28 @@ async function ensureBgm(url = activeTrackUrl) {
   }
 }
 
+// Rain is filtered noise, made once and looped; `setRain` only turns it up and down.
+let rainGain = null, rainLevel = 0;
+function applyRain() {
+  if (!ctx || (!rainGain && !rainLevel)) return;
+  if (!rainGain) {
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const soft = ctx.createBiquadFilter();
+    soft.type = 'lowpass';
+    soft.frequency.value = 2400;
+    rainGain = ctx.createGain();
+    rainGain.gain.value = 0;
+    src.connect(soft).connect(rainGain).connect(ctx.destination);
+    src.start();
+  }
+  rainGain.gain.setTargetAtTime(muted ? 0 : rainLevel * 0.07, ctx.currentTime, 0.25);
+}
+
 function tone(freq, dur, type = 'triangle', vol = 0.05, slide = 0, delay = 0) {
   if (muted) return;
   const c = ac();
@@ -119,6 +141,7 @@ export const sfx = {
   slide: () => tone(230, 0.18, 'triangle', 0.04, -120),
   coin: () => { tone(988, 0.07, 'triangle', 0.042); tone(1480, 0.09, 'triangle', 0.036, 0, 0.055); },
   boost: () => tone(320, 0.36, 'sine', 0.055, 680),
+  splash: () => tone(900, 0.12, 'sine', 0.03, -620),
   zip: () => tone(640, 0.4, 'sine', 0.045, -220),
   magnet: () => { tone(440, 0.14, 'sine', 0.045, 220); tone(660, 0.2, 'sine', 0.04, 220, 0.1); },
   doubleCoins: () => { tone(784, 0.1, 'triangle', 0.045); tone(1047, 0.14, 'triangle', 0.045, 0, 0.09); },
@@ -130,6 +153,12 @@ export const sfx = {
   go: () => tone(880, 0.22, 'triangle', 0.045),
   win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.2, 'triangle', 0.05, 0, i * 0.11)),
   lose: () => [392, 330, 262].forEach((f, i) => tone(f, 0.24, 'triangle', 0.04, 0, i * 0.14)),
+  setRain(level) {
+    const next = Math.round(level * 10) / 10;
+    if (next === rainLevel) return;
+    rainLevel = next;
+    applyRain();
+  },
   setMusicMuted(v) {
     musicMuted = Boolean(v);
     applyBgmGain();
@@ -143,6 +172,7 @@ export const sfx = {
     muted = !muted;
     localStorage.setItem('rr-muted', muted ? '1' : '0');
     applyBgmGain();
+    applyRain();
     return muted;
   },
 };

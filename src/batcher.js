@@ -66,6 +66,18 @@ export function createBatcher(scene) {
     return handle;
   }
 
+  // Redraws pieces already added from `root`, after `root` has moved.
+  function move(handle, root) {
+    root.updateMatrixWorld(true);
+    let i = 0;
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const { batch, index } = handle[i++];
+      batch.mesh.setMatrixAt(index, o.matrixWorld);
+      batch.mesh.instanceMatrix.needsUpdate = true;
+    });
+  }
+
   // Frees the slots by moving the last piece of each batch into the gap.
   function remove(handle) {
     for (const entry of handle) {
@@ -84,5 +96,5 @@ export function createBatcher(scene) {
     handle.length = 0;
   }
 
-  return { add, remove, batches };
+  return { add, move, remove, batches };
 }

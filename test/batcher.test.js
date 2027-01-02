@@ -32,6 +32,21 @@ test('pieces share batches, and slots survive growth and out-of-order removal', 
   assert.equal(scene.children[0].visible, false);
 });
 
+test('a moving piece keeps its slots when other pieces leave', () => {
+  const scene = new THREE.Scene();
+  const batcher = createBatcher(scene);
+  const geo = new THREE.BoxGeometry(), mat = new THREE.MeshBasicMaterial(), m = new THREE.Matrix4();
+  const make = (x) => { const g = new THREE.Group(); g.position.x = x; g.add(new THREE.Mesh(geo, mat)); return g; };
+  const first = batcher.add(make(1)), mover = make(2), handle = batcher.add(mover);
+  batcher.remove(first);
+  mover.position.x = 7;
+  batcher.move(handle, mover);
+  const mesh = scene.children[0];
+  mesh.getMatrixAt(0, m);
+  assert.equal(mesh.count, 1);
+  assert.equal(m.elements[12], 7);
+});
+
 test('auto graphics steps down when slow, and a fixed choice stays put', () => {
   const changes = [];
   const run = (q, fps, secs) => { for (let i = 0; i < fps * secs; i++) q.sample(1 / fps); };
