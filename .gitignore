@@ -9,3 +9,4 @@ assets-source/
 .DS_Store
 Thumbs.db
 AUDIT.md
+__pycache__/

@@ -30,6 +30,15 @@ import {
 } from './rules.js';
 import { makeCourier, makeSpriteCourier, poseCourier } from './courier.js';
 import {
+  preloadTokyoAssets,
+  tokyoReady,
+  createTokyoMaterials,
+  dressTokyoRoof,
+  buildTokyoObstacle,
+  buildTokyoBuilding,
+  buildTokyoRoofBlock,
+} from './worlds/tokyo.js';
+import {
   preloadMumbaiAssets,
   createMumbaiMaterials,
   dressMumbaiRoof,
@@ -355,7 +364,13 @@ function applyTimeOfDay(p) {
 
 // ---------------------------------------------------------------- materials & shared geometries
 // Each city's textures, materials and props are only made when that city is first chosen.
+// Tokyo's kit replaces whole buildings, so it only joins in once every file has arrived
+// (see useCityKit); until then Tokyo uses the built-in shapes below.
 const CITY_KITS = {
+  tokyo: {
+    preload: preloadTokyoAssets, ready: tokyoReady, live: false, create: createTokyoMaterials,
+    dress: dressTokyoRoof, obstacle: buildTokyoObstacle, building: buildTokyoBuilding, roofBlock: buildTokyoRoofBlock,
+  },
   mumbai: { preload: preloadMumbaiAssets, create: createMumbaiMaterials, roofTex: 'terraceTex', dress: dressMumbaiRoof, obstacle: buildMumbaiObstacle },
   paris: { preload: preloadParisAssets, create: createParisMaterials, roofTex: 'zincRoofTex', dress: dressParisRoof, obstacle: buildParisObstacle },
   sf: { preload: preloadSfAssets, create: createSfMaterials, roofTex: 'roofTex', dress: dressSfRoof, obstacle: buildSfObstacle },
@@ -364,8 +379,16 @@ const tokyoRoofTex = makeRoofTexture([63, 57, 84], 'rgba(255, 225, 160, 0.14)');
 
 function cityKit(wid) {
   const kit = CITY_KITS[wid];
+  if (kit && kit.ready && !kit.live) return null;
   if (kit && !kit.mats) kit.mats = kit.create();
   return kit || null;
+}
+// Returns true when a late-arriving kit has just been switched on.
+function useCityKit(wid) {
+  const kit = CITY_KITS[wid];
+  if (!kit || !kit.ready || kit.live || !kit.ready()) return false;
+  kit.live = true;
+  return true;
 }
 function facadesFor(wid) {
   const kit = cityKit(wid);
@@ -373,7 +396,7 @@ function facadesFor(wid) {
 }
 function roofTextureFor(wid) {
   const kit = cityKit(wid);
-  return kit ? kit.mats[kit.roofTex] : tokyoRoofTex;
+  return kit && kit.roofTex ? kit.mats[kit.roofTex] : tokyoRoofTex;
 }
 function preloadCity(wid) {
   return CITY_KITS[wid] ? CITY_KITS[wid].preload() : Promise.resolve();
@@ -563,6 +586,7 @@ function tintCourier() {
 function applyWorldTheme(worldId) {
   const wid = WORLDS[worldId] ? worldId : 'tokyo';
   activeWorldId = wid;
+  useCityKit(wid);
   const w = WORLDS[wid];
   activeSkyKeys = skyKeysByWorld[wid];
   lastTodP = -1;
@@ -590,7 +614,9 @@ function applyWorldTheme(worldId) {
   const facades = facadesFor(wid);
   for (let k = 0; k < cityInsts.length; k++) cityInsts[k].material = facades[k % facades.length];
   preloadCity(wid).then(() => {
-    if (activeWorldId === wid && state.mode === 'menu') resetRun(DEMO);
+    if (activeWorldId !== wid || state.mode !== 'menu') return;
+    if (useCityKit(wid)) lastTodP = -1;
+    resetRun(DEMO);
   });
   if (courier && courier.phoneBadge) courier.phoneBadge.visible = wid === 'sf';
   sfx.setTrack(w.bgm);
@@ -625,10 +651,13 @@ let coinRotY = 0;
 
 function placeCityBuilding(b, dPos) {
   const near = Math.random() < 0.55;
-  const x = b.side * (near ? rand(8.5 + b.w / 2, 22) : rand(26, 95));
+  const kit = cityKit(activeWorldId);
+  const clear = kit && kit.building ? 9.5 : 8.5; // room for Tokyo's balconies and stairwells
+  const x = b.side * (near ? rand(clear + b.w / 2, 22) : rand(26, 95));
   const top = near ? rand(-14, 6) : rand(-6, 42);
   b.d = dPos;
   if (b.signSlots) { scenery.remove(b.signSlots); b.signSlots = null; }
+  if (b.slots) { scenery.remove(b.slots); b.slots = null; }
   if (b.order >= CITY_COUNT * QUALITY[quality.level].cityShare) {
     cityInsts[b.groupIdx].setMatrixAt(b.slot, zeroMatrix);
     cityDirty[b.groupIdx] = true;
@@ -640,7 +669,12 @@ function placeCityBuilding(b, dPos) {
   dummy.rotation.set(0, 0, 0);
   dummy.scale.set(1, 1, 1);
   dummy.updateMatrix();
-  cityInsts[b.groupIdx].setMatrixAt(b.slot, dummy.matrix);
+  if (kit && kit.building) {
+    const model = kit.building(b.groupIdx, near);
+    model.position.copy(dummy.position);
+    b.slots = scenery.add(model);
+  }
+  cityInsts[b.groupIdx].setMatrixAt(b.slot, b.slots ? zeroMatrix : dummy.matrix);
   cityDirty[b.groupIdx] = true;
 
   if (near && Math.random() < 0.6) {
@@ -685,7 +719,7 @@ function initCity() {
     const preset = cityPresets[groupIdx];
     const slot = slotCounters[groupIdx]++;
     const sign = new THREE.Mesh(geos.sign); // only positions the sign; the batcher draws it
-    const b = { order: i, groupIdx, slot, side, w: preset.w, h: preset.h, dep: preset.dep, d: 0, sign, signSlots: null };
+    const b = { order: i, groupIdx, slot, side, w: preset.w, h: preset.h, dep: preset.dep, d: 0, sign, signSlots: null, slots: null };
     placeCityBuilding(b, rand(-40, CITY_SPAN - 40));
     city.push(b);
   }
@@ -770,21 +804,24 @@ function addRoof(d0, len, opts = {}) {
     if (Math.abs(p.len - len) < Math.abs(preset.len - len)) preset = p;
   }
   const kit = cityKit(activeWorldId);
-  const bldMat = pick(facadesFor(activeWorldId));
-  const bld = new THREE.Mesh(preset.geo, bldMat);
-  bld.userData.noShadow = true;
+  const bld = kit && kit.roofBlock
+    ? kit.roofBlock(preset.len)
+    : new THREE.Mesh(preset.geo, pick(facadesFor(activeWorldId)));
+  bld.traverse((o) => { o.userData.noShadow = true; });
   bld.scale.z = len / preset.len;
   bld.position.y = -0.4 - ROOF_BLD_H / 2;
   group.add(bld);
 
-  const slab = new THREE.Mesh(geos.unit, mats.roof);
+  const slab = new THREE.Mesh(geos.unit, (kit && kit.mats.roof) || mats.roof);
   slab.userData.noShadow = true;
   slab.scale.set(ROOF_W + 0.3, 0.4, len);
   slab.position.y = -0.2;
   group.add(slab);
 
   if (kit) {
-    kit.dress(group, len, ROOF_W, kit.mats, rand);
+    kit.dress(group, len, ROOF_W, kit.mats, rand, {
+      signs: signsFor(activeWorldId).sMats, edge: mats.edgeCyan, lip: mats.edgePink, spill: spillMat,
+    });
   } else {
     for (const s of [-1, 1]) {
       const e = new THREE.Mesh(geos.unit, mats.edgeCyan);
@@ -1424,6 +1461,7 @@ function startLevel(level) {
 
 function beginLevel(level) {
   sfx.setDucked(false);
+  if (useCityKit(activeWorldId)) lastTodP = -1;
   resetRun(level);
   $('hud').hidden = false;
   $('countdown').hidden = true;

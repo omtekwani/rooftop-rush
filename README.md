@@ -29,6 +29,7 @@ Sprint across **4 distinct cities and 20 districts**, dodge themed obstacles, ju
 ## Tech stack
 
 - [Three.js](https://threejs.org) (`InstancedMesh`, merged geometries, physically based materials, sun shadows, optional neon glow)
+- **Tokyo Blender kit:** 16 rooftop pieces, 6 buildings made from 8 wall pieces, worn textures and baked contact shading. To rebuild: `pip install bpy numpy pillow`, then `python art/tokyo/textures.py` and `python art/tokyo/build.py`
 - **10 custom low-poly Blender 5.3 `.glb` props** (Mumbai: Sintex tank, `thela` cart, palm tree, auto-rickshaw; Paris: café table, chimney stack, street lamp; San Francisco: tech crates, redwood water tower, trolley pole)
 - [Vite](https://vite.dev) build pipeline
 - Web Audio API SFX + **4 per-city seamless lo-fi MP3 loops** (`tokyo-lofi.mp3`, `mumbai-lofi.mp3`, `paris-lofi.mp3`, `sf-lofi.mp3`)
@@ -65,7 +66,8 @@ Built by **Om Tekwani** — follow for more free web games and builds:
 src/main.js           Game loop, world generation, physics, input, HUD & UI flow
 src/courier.js        Sprite-atlas & 3D courier renderer, holo-shield & mobile badge
 src/levels.js         4 worlds (20 districts), difficulties & Daily Challenge
-src/worlds/           Dedicated Mumbai, Paris & San Francisco 3D builders (.glb props)
+src/worlds/           Dedicated Tokyo, Mumbai, Paris & San Francisco 3D builders (.glb props)
+art/tokyo/            Blender source and build scripts for the Tokyo kit
 src/rules.js          Course generation, hits & scoring rules (tested, no graphics)
 src/batcher.js        Draws repeated scenery in shared batches
 src/lighting.js       Sunset sky, sun shadows & sky reflections

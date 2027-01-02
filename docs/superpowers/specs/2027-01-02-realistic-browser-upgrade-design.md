@@ -1,7 +1,7 @@
 # Rooftop Rush: realistic upgrade plan (Three.js + Blender, in the browser)
 
 Status: **approved.** Steps 1.1, 1.2 and 1.3 are done on this branch. The 1.2 build ran smoothly on
-the owner's phone; the 1.3 lighting still needs the same check before step 1.4.
+the owner's phone; the 1.3 lighting passed the same check. Step 1.4 (Tokyo kit) is built and waits for its phone check.
 
 ## Goal
 
@@ -110,7 +110,9 @@ Checked every 25 m over a District 5 course. At most 63,000 triangles, counting 
 - **Ageing:** stains, rust, puddles and chipped paint, so repeated pieces don't look copied.
 - Pieces share texture sheets, so each prop stays at 1 or 2 draw calls.
 - Contact shading is baked in Blender, so it costs almost nothing in the browser.
-- Models and textures are compressed for the web (meshopt and KTX2).
+- Textures are WebP. The whole kit is about 1.8 MB, so meshopt and KTX2 were left out: they need an
+  extra decoder that the site's security rules would have to allow. Add them if phones run short of memory.
+- Built by `art/tokyo/textures.py` and `art/tokyo/build.py`; open `art/tokyo/tokyo_kit.blend` to look around.
 
 ### 1.5 Ren in 3D
 - About 8,000 to 12,000 triangles, with run, jump, slide, zip, lane change, stumble, crash and win animations.
